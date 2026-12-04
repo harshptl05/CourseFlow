@@ -41,12 +41,21 @@ export function openArticle(article: Article) {
   });
 }
 
-function ArticleThumbnail({ article, accent }: { article: Article; accent: Accent }) {
+function ArticleThumbnail({
+  article,
+  accent,
+  compact,
+}: {
+  article: Article;
+  accent: Accent;
+  compact?: boolean;
+}) {
   const [imageFailed, setImageFailed] = useState(false);
+  const thumbStyle = compact ? [styles.thumbnail, styles.thumbnailCompact] : styles.thumbnail;
 
   if (article.imageUrl && !imageFailed) {
     return (
-      <View style={styles.thumbnail}>
+      <View style={thumbStyle}>
         <Image
           source={{ uri: article.imageUrl }}
           style={StyleSheet.absoluteFill}
@@ -59,8 +68,8 @@ function ArticleThumbnail({ article, accent }: { article: Article; accent: Accen
   }
 
   return (
-    <View style={[styles.thumbnail, styles.thumbnailFallback, { backgroundColor: accent.bg }]}>
-      <Feather name={KIND_ICONS[article.kind]} size={24} color={accent.fg} />
+    <View style={[thumbStyle, styles.thumbnailFallback, { backgroundColor: accent.bg }]}>
+      <Feather name={KIND_ICONS[article.kind]} size={compact ? 20 : 24} color={accent.fg} />
     </View>
   );
 }
@@ -68,14 +77,17 @@ function ArticleThumbnail({ article, accent }: { article: Article; accent: Accen
 export function ArticleCard({
   article,
   actions,
+  compact = false,
 }: {
   article: Article;
   actions?: ReactNode;
+  compact?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const { publisher, kindLabel, accent } = splitSource(article);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, compact && styles.cardCompact]}>
       <View style={styles.sourceRow}>
         <View style={[styles.publisherPill, { backgroundColor: accent.bg }]}>
           <ThemedText type="meta" style={[styles.publisherName, { color: accent.fg }]}>
@@ -92,27 +104,39 @@ export function ArticleCard({
         accessibilityRole="link"
         accessibilityLabel={`Open ${article.title}`}
         onPress={() => openArticle(article)}>
-        <ThemedText type="title" style={styles.title}>
+        <ThemedText type="title" style={[styles.title, compact && styles.titleCompact]}>
           {article.title}
         </ThemedText>
-        <ArticleThumbnail article={article} accent={accent} />
+        <ArticleThumbnail article={article} accent={accent} compact={compact} />
       </Pressable>
 
-      <ThemedText type="body" color="muted">
+      <ThemedText type="body" color="muted" numberOfLines={compact && !expanded ? 2 : undefined}>
         {article.summary}
       </ThemedText>
+
+      {compact ? (
+        <Pressable
+          hitSlop={6}
+          onPress={() => setExpanded((prev) => !prev)}
+          accessibilityRole="button">
+          <ThemedText type="caption" style={styles.readMoreText}>
+            {expanded ? 'Show less' : 'Read more'}
+          </ThemedText>
+        </Pressable>
+      ) : null}
 
       <ThemedText type="caption" color="muted">
         {article.dateInfo} · {article.readTime}
       </ThemedText>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, compact && styles.footerCompact]}>
         <ThemedText type="caption" style={styles.relevance}>
           Relevant to {article.courseCode}
         </ThemedText>
 
         <View style={styles.actions}>
           <Pressable
+            style={styles.readPill}
             accessibilityRole="link"
             accessibilityLabel={`Read ${article.title}`}
             hitSlop={8}
@@ -140,6 +164,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     gap: Spacing.sm,
     ...Shadow.card,
+  },
+  cardCompact: {
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
+    gap: Spacing.xs,
   },
   sourceRow: {
     flexDirection: 'row',
@@ -170,6 +199,10 @@ const styles = StyleSheet.create({
     fontSize: 19,
     lineHeight: 26,
   },
+  titleCompact: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
   thumbnail: {
     width: 72,
     height: 72,
@@ -177,9 +210,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: Colors.tint,
   },
+  thumbnailCompact: {
+    width: 56,
+    height: 56,
+  },
   thumbnailFallback: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  readMoreText: {
+    color: Colors.primary,
   },
   footer: {
     flexDirection: 'row',
@@ -192,13 +232,23 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
+  footerCompact: {
+    marginTop: Spacing.xs,
+    paddingTop: Spacing.sm,
+  },
   relevance: {
     color: Colors.primary,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.lg,
+    gap: Spacing.md,
+  },
+  readPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.tint,
   },
   readAction: {
     flexDirection: 'row',

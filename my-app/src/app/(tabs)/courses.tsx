@@ -44,6 +44,11 @@ export default function CoursesScreen() {
   const [courseId, setCourseId] = useState('');
   const [description, setDescription] = useState('');
   const [formError, setFormError] = useState('');
+  const [expandedSuggested, setExpandedSuggested] = useState<Record<string, boolean>>({});
+
+  const toggleSuggested = (code: string) => {
+    setExpandedSuggested((prev) => ({ ...prev, [code]: !prev[code] }));
+  };
 
   const courseCodes = getCourseCodes(
     savedResources.map((resource) => resource.courseCode),
@@ -183,46 +188,61 @@ export default function CoursesScreen() {
 
               {suggested.length > 0 ? (
                 <View style={styles.suggestedSection}>
-                  <ThemedText type="label">Suggested for this course</ThemedText>
-                  <ThemedText type="caption" color="muted">
-                    {suggested.length} curated{' '}
-                    {suggested.length === 1 ? 'resource' : 'resources'}
-                  </ThemedText>
+                  <Pressable
+                    style={styles.suggestedHeader}
+                    accessibilityRole="button"
+                    onPress={() => toggleSuggested(courseCode)}>
+                    <View>
+                      <ThemedText type="label">Suggested for this course</ThemedText>
+                      <ThemedText type="caption" color="muted">
+                        {suggested.length} curated{' '}
+                        {suggested.length === 1 ? 'resource' : 'resources'}
+                      </ThemedText>
+                    </View>
+                    <Feather
+                      name={expandedSuggested[courseCode] ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </Pressable>
 
-                  <View style={styles.suggestedList}>
-                    {suggested.map((article) => (
-                      <ArticleCard
-                        key={article.id}
-                        article={article}
-                        actions={
-                          <>
-                            <Pressable
-                              accessibilityRole="button"
-                              hitSlop={8}
-                              accessibilityLabel={
-                                isResourceSaved(article.id)
-                                  ? `Remove ${article.title} from your reading list`
-                                  : `Save ${article.title} to your reading list`
-                              }
-                              onPress={() => handleToggleSave(article)}>
-                              <ThemedText type="label" style={styles.linkAction}>
-                                {isResourceSaved(article.id) ? 'Saved ✓' : 'Save'}
-                              </ThemedText>
-                            </Pressable>
-                            <Pressable
-                              accessibilityRole="button"
-                              hitSlop={8}
-                              accessibilityLabel={`Add ${article.title} to ${courseCode}`}
-                              onPress={() => handleAddToFolder(article, courseCode)}>
-                              <ThemedText type="label" style={styles.linkAction}>
-                                Add to folder
-                              </ThemedText>
-                            </Pressable>
-                          </>
-                        }
-                      />
-                    ))}
-                  </View>
+                  {expandedSuggested[courseCode] ? (
+                    <View style={styles.suggestedList}>
+                      {suggested.map((article) => (
+                        <ArticleCard
+                          key={article.id}
+                          article={article}
+                          compact
+                          actions={
+                            <>
+                              <Pressable
+                                accessibilityRole="button"
+                                hitSlop={8}
+                                accessibilityLabel={
+                                  isResourceSaved(article.id)
+                                    ? `Remove ${article.title} from your reading list`
+                                    : `Save ${article.title} to your reading list`
+                                }
+                                onPress={() => handleToggleSave(article)}>
+                                <ThemedText type="label" style={styles.linkAction}>
+                                  {isResourceSaved(article.id) ? 'Saved ✓' : 'Save'}
+                                </ThemedText>
+                              </Pressable>
+                              <Pressable
+                                accessibilityRole="button"
+                                hitSlop={8}
+                                accessibilityLabel={`Add ${article.title} to ${courseCode}`}
+                                onPress={() => handleAddToFolder(article, courseCode)}>
+                                <ThemedText type="label" style={styles.linkAction}>
+                                  Add to folder
+                                </ThemedText>
+                              </Pressable>
+                            </>
+                          }
+                        />
+                      ))}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
             </View>
@@ -379,10 +399,16 @@ const styles = StyleSheet.create({
   },
   suggestedSection: {
     marginTop: Spacing.lg,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     gap: Spacing.xs,
+  },
+  suggestedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.xs,
   },
   suggestedList: {
     marginTop: Spacing.md,
