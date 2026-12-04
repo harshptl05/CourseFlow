@@ -1,5 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ShimmerButton } from '@/components/shimmer-button';
@@ -10,6 +11,11 @@ import { useSaved } from '@/context/SavedContext';
 export default function SavedScreen() {
   const router = useRouter();
   const { savedResources, courseAssignments, addResourceToCourse } = useSaved();
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   return (
     <ScrollView
@@ -18,9 +24,6 @@ export default function SavedScreen() {
       showsVerticalScrollIndicator={false}>
       <View style={styles.intro}>
         <ThemedText type="display">Saved resources</ThemedText>
-        <ThemedText type="body" color="muted">
-          Keep useful material close and add it to the course folder where it belongs.
-        </ThemedText>
       </View>
 
       {savedResources.length === 0 ? (
@@ -44,67 +47,80 @@ export default function SavedScreen() {
           {savedResources.map((resource) => {
             const assignedCourse = courseAssignments[resource.id];
             const isAssigned = Boolean(assignedCourse);
+            const isExpanded = Boolean(expandedIds[resource.id]);
 
             return (
               <View key={resource.id} style={styles.resourceCard}>
-                <ThemedText type="meta" color="muted" style={styles.category}>
-                  {resource.category}
-                </ThemedText>
+                <View style={styles.cardTopRow}>
+                  <ThemedText type="meta" color="muted" style={styles.category}>
+                    {resource.category}
+                  </ThemedText>
+                  <ThemedText type="caption" style={styles.relevance}>
+                    {resource.courseCode}
+                  </ThemedText>
+                </View>
                 <ThemedText type="title" style={styles.resourceTitle}>
                   {resource.title}
                 </ThemedText>
-                <ThemedText type="body" color="muted">
+                <ThemedText type="body" color="muted" numberOfLines={isExpanded ? undefined : 2}>
                   {resource.description}
                 </ThemedText>
                 <View style={styles.resourceMeta}>
                   <ThemedText type="caption" color="muted">
                     {resource.dateInfo}
                   </ThemedText>
-                  <ThemedText type="caption" style={styles.relevance}>
-                    Relevant to {resource.courseCode}
-                  </ThemedText>
-                </View>
-                {resource.url ? (
                   <Pressable
-                    style={styles.readLink}
-                    accessibilityRole="link"
-                    accessibilityLabel={`Read ${resource.title}`}
-                    hitSlop={8}
-                    onPress={() => {
-                      Linking.openURL(resource.url as string).catch(() => {});
-                    }}>
-                    <ThemedText type="label" style={styles.relevance}>
-                      Read
+                    hitSlop={6}
+                    onPress={() => toggleExpanded(resource.id)}
+                    accessibilityRole="button">
+                    <ThemedText type="caption" style={styles.relevance}>
+                      {isExpanded ? 'Show less' : 'Read more'}
                     </ThemedText>
-                    <Feather name="external-link" size={14} color={Colors.primary} />
                   </Pressable>
-                ) : null}
-                <Pressable
-                  style={[styles.primaryButton, isAssigned && styles.assignedButton]}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isAssigned
-                      ? `View ${resource.title} in ${assignedCourse}`
-                      : `Add ${resource.title} to ${resource.courseCode}`
-                  }
-                  onPress={() => {
-                    if (assignedCourse) {
-                      router.navigate('/(tabs)/courses');
-                    } else {
-                      addResourceToCourse(resource.id, resource.courseCode);
+                </View>
+                <View style={styles.actionRow}>
+                  {resource.url ? (
+                    <Pressable
+                      style={styles.readButton}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Read ${resource.title}`}
+                      hitSlop={8}
+                      onPress={() => {
+                        Linking.openURL(resource.url as string).catch(() => {});
+                      }}>
+                      <ThemedText type="label" style={styles.relevance}>
+                        Read
+                      </ThemedText>
+                      <Feather name="external-link" size={14} color={Colors.primary} />
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    style={[styles.primaryButton, isAssigned && styles.assignedButton]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isAssigned
+                        ? `View ${resource.title} in ${assignedCourse}`
+                        : `Add ${resource.title} to ${resource.courseCode}`
                     }
-                  }}>
-                  <ThemedText type="label" style={styles.primaryButtonText}>
-                    {assignedCourse
-                      ? `Added to ${assignedCourse} · View folder`
-                      : `Add to ${resource.courseCode} folder`}
-                  </ThemedText>
-                  <Feather
-                    name={isAssigned ? 'check' : 'folder-plus'}
-                    size={16}
-                    color={Colors.white}
-                  />
-                </Pressable>
+                    onPress={() => {
+                      if (assignedCourse) {
+                        router.navigate('/(tabs)/courses');
+                      } else {
+                        addResourceToCourse(resource.id, resource.courseCode);
+                      }
+                    }}>
+                    <ThemedText type="label" style={styles.primaryButtonText} numberOfLines={1}>
+                      {assignedCourse
+                        ? `Added to ${assignedCourse} · View folder`
+                        : `Add to ${resource.courseCode} folder`}
+                    </ThemedText>
+                    <Feather
+                      name={isAssigned ? 'check' : 'folder-plus'}
+                      size={15}
+                      color={Colors.white}
+                    />
+                  </Pressable>
+                </View>
               </View>
             );
           })}
@@ -142,46 +158,62 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   resourceList: {
-    gap: Spacing.lg,
+    gap: Spacing.md,
   },
   resourceCard: {
-    padding: Spacing.lg,
-    borderRadius: Radius.xl,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.white,
-    gap: Spacing.sm,
+    gap: Spacing.xs,
     ...Shadow.card,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
   category: {
     letterSpacing: 0.5,
   },
   resourceTitle: {
-    lineHeight: 26,
+    fontSize: 16,
+    lineHeight: 22,
   },
   resourceMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: Spacing.sm,
-    marginTop: Spacing.xs,
   },
   relevance: {
     color: Colors.primary,
   },
-  readLink: {
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  readButton: {
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-    marginTop: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.tint,
   },
   primaryButton: {
-    minHeight: 44,
+    flex: 1,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     borderRadius: Radius.md,
     backgroundColor: Colors.primary,
