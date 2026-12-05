@@ -16,6 +16,7 @@ import { ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
+import { COURSE_KEYWORDS } from '@/constants/courses';
 import {
   COURSE_TOPICS,
   findCourseByTopic,
@@ -52,6 +53,8 @@ export default function SearchScreen() {
   } = useSaved();
   const [selectedTopic, setSelectedTopic] = useState<string | null>(topic ?? null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'research'>('all');
+  const [selectedPublisher, setSelectedPublisher] = useState<string | null>(null);
+  const [selectedResourceType, setSelectedResourceType] = useState<string | null>(null);
   const [justSavedItem, setJustSavedItem] = useState<Resource | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const focusSearchWhenMounted = useRef(false);
@@ -91,15 +94,15 @@ export default function SearchScreen() {
   const matchingCourses = normalizedQuery
     ? courseOptions
         .map((course, index) => {
-          const fields = [course.code, course.title, course.topic, course.description]
-            .map((field) => field.toLowerCase());
+      const fields = [ course.code, course.title, course.topic, ...(COURSE_KEYWORDS[course.code] ?? []),]            
+      .map((field) => field.toLowerCase());
           const score = Math.max(
             ...fields.map((field) =>
               field === normalizedQuery
                 ? 3
                 : field.startsWith(normalizedQuery)
                   ? 2
-                  : field.includes(normalizedQuery)
+                  : field.split(/\s+/).some((word) => word.startsWith(normalizedQuery))
                     ? 1
                     : 0,
             ),
@@ -111,6 +114,16 @@ export default function SearchScreen() {
         .slice(0, 5)
         .map((result) => result.course)
     : [];
+    const allArticles = COURSE_TOPICS.flatMap((course) =>
+  getArticlesForCourse(course.code));
+const filteredArticles = allArticles.filter((article) =>
+  (!selectedPublisher || article.source.includes(selectedPublisher)) &&
+  (!selectedResourceType || article.kind === selectedResourceType));
+const matchingArticles = normalizedQuery
+  ? filteredArticles.filter((article) =>
+[article.title, article.summary, article.source]
+  .some((field) => field.toLowerCase().includes(normalizedQuery))    )
+  : [];
 
   const selectCourse = (course: (typeof courseOptions)[number]) => {
     setActiveFilter('all');
@@ -174,7 +187,7 @@ export default function SearchScreen() {
             setSelectedTopic(null);
             courseSearchRef.current?.focus();
           }}>
-          <Feather name="search" size={20} color={Colors.ink} />
+          <Feather name="search" size={26} color={Colors.ink} />
         </TouchableOpacity>
       </View>
 
@@ -306,10 +319,11 @@ export default function SearchScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* --- Hero Section --- */}
           <ThemedText type="display" style={styles.heroTitle}>
-            Find one of your courses.
+            Search reading material & courses.
           </ThemedText>
 
           <View style={styles.searchPill}>
@@ -325,9 +339,9 @@ export default function SearchScreen() {
               style={styles.searchInput}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search courses by name or code"
+              placeholder="Search materials or courses"
               placeholderTextColor={Colors.primary}
-              accessibilityLabel="Search courses by name or code"
+              accessibilityLabel="Search materials or courses"
               returnKeyType="search"
             />
           </View>
@@ -337,7 +351,10 @@ export default function SearchScreen() {
               <ThemedText type="caption" color="muted">
                 {matchingCourses.length
                   ? 'Matching courses'
-                  : 'No matching courses found'}
+                  : matchingArticles.length > 0
+                  ? 'No matching courses'
+                  : `No articles or courses found for "${searchQuery}". Try Machine Learning, Software Engineering, or Statistics.`
+                  }
               </ThemedText>
               <View style={styles.courseResultList}>
                 {matchingCourses.map((course) => (
@@ -365,6 +382,21 @@ export default function SearchScreen() {
             </View>
           ) : null}
 
+          {normalizedQuery.length > 0 && matchingArticles.length > 0 && (
+      <View style={styles.section}>
+      <ThemedText type="title">Matching articles</ThemedText>
+      <View style={styles.resourceList}>
+      {matchingArticles.map((article) => (
+        <ArticleCard
+          key={article.id}
+          article={article}
+        />
+      ))}
+     </View> 
+     </View>
+      )}
+      {!normalizedQuery && (
+        <>
           {/* --- Recent Searches --- */}
           <View style={styles.section}>
             <ThemedText type="title">Recent searches</ThemedText>
@@ -417,29 +449,41 @@ export default function SearchScreen() {
 
           {/* --- Featured Publishers --- */}
           <View style={styles.section}>
-            <ThemedText type="title">Featured publishers</ThemedText>
+            <ThemedText type="title">Publishers</ThemedText>
 
             <View style={styles.publisherGrid}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {Array.from(new Set(allArticles.map((article) =>
+                  article.source.split('·')[0].trim()
+                ))).map((publisher) => (
+                  <TouchableOpacity key={publisher} style={[
+                  styles.pubTextBtn, { flex: 0, flexBasis: 'auto', flexShrink: 0, paddingHorizontal: 16, marginRight: 8 },
+                      selectedPublisher === publisher && { backgroundColor: Colors.tint },]}
+                    onPress={() => setSelectedPublisher(
+                      selectedPublisher === publisher ? null : publisher )}>
+                    <ThemedText type="label" style={{ color: Colors.primary }}>
+                      {publisher}
+                    </ThemedText>
+                  </TouchableOpacity> ))}
+              </ScrollView>
+              <ThemedText type="title">Resource types</ThemedText>
               <View style={styles.pubRow}>
-                <TouchableOpacity style={styles.pubTextBtn}>
-                  <ThemedText type="label" style={{ color: Colors.primary }}>
-                    MIT News
-                  </ThemedText>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.pubTextBtn}>
-                  <ThemedText type="label" style={{ color: Colors.primary }}>
-                    Nature
-                  </ThemedText>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.pubRow}>
-                <TouchableOpacity style={styles.pubPillBtn}>
-                  <ThemedText type="label" style={{ color: Colors.primary }}>
+              <TouchableOpacity style={[
+                styles.pubPillBtn,
+                selectedResourceType === 'news' && { backgroundColor: Colors.tint },]}
+                onPress={() => setSelectedResourceType(
+                selectedResourceType === 'news' ? null : 'news')
+                }>                  
+                <ThemedText type="label" style={{ color: Colors.primary }}>
                     News
                   </ThemedText>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.pubPillBtn}>
-                  <ThemedText type="label" style={{ color: Colors.primary }}>
+                <TouchableOpacity style={[ styles.pubPillBtn,
+                  selectedResourceType === 'research' && { backgroundColor: Colors.tint },]}
+                onPress={() => setSelectedResourceType(
+                  selectedResourceType === 'research' ? null : 'research')
+                  }>
+                      <ThemedText type="label" style={{ color: Colors.primary }}>
                     Research
                   </ThemedText>
                 </TouchableOpacity>
@@ -452,11 +496,10 @@ export default function SearchScreen() {
             <ThemedText type="title">Latest reporting</ThemedText>
             <View style={styles.reportingList}>
               {COURSE_TOPICS.map((course) => {
-                const [latest] = getArticlesForCourse(course.code);
-                if (!latest) {
-                  return null;
-                }
-
+            const [latest] = getArticlesForCourse(course.code).filter(
+              (article) => filteredArticles.some((item) => item.id === article.id));
+              if (!latest) {
+                  return null; }
                 return (
                   <ArticleCard
                     key={latest.id}
@@ -482,6 +525,8 @@ export default function SearchScreen() {
               })}
             </View>
           </View>
+        </>
+      )}
         </ScrollView>
       )}
 
@@ -687,12 +732,14 @@ const styles = StyleSheet.create({
   pubTextBtn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
   },
   pubPillBtn: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: Colors.tint,
+    backgroundColor: Colors.white,
     borderRadius: Radius.md,
     paddingVertical: 12,
   },
