@@ -82,6 +82,11 @@ export default function CoursesScreen() {
   const [description, setDescription] = useState('');
   const [formErrors, setFormErrors] = useState<CourseFormErrors>({});
   const [courseToDelete, setCourseToDelete] = useState<Course | null>(null);
+  const [expandedSuggested, setExpandedSuggested] = useState<Record<string, boolean>>({});
+
+  const toggleSuggested = (code: string) => {
+    setExpandedSuggested((prev) => ({ ...prev, [code]: !prev[code] }));
+  };
 
   const courseCodes = getCourseCodes(
     savedResources.map((resource) => resource.courseCode),
@@ -309,77 +314,97 @@ export default function CoursesScreen() {
 
               {section.suggested.length > 0 ? (
                 <View style={styles.suggestedSection}>
-                  <ThemedText type="label">Suggested for this course</ThemedText>
-                  <ThemedText type="caption" color="muted">
-                    {section.suggested.length} available to add
-                  </ThemedText>
+                  <Pressable
+                    style={styles.suggestedHeader}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      expanded: Boolean(expandedSuggested[section.courseCode]),
+                    }}
+                    onPress={() => toggleSuggested(section.courseCode)}>
+                    <View>
+                      <ThemedText type="label">Suggested for this course</ThemedText>
+                      <ThemedText type="caption" color="muted">
+                        {section.suggested.length} available to add
+                      </ThemedText>
+                    </View>
+                    <Feather
+                      name={
+                        expandedSuggested[section.courseCode] ? 'chevron-up' : 'chevron-down'
+                      }
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </Pressable>
 
-                  <View style={styles.suggestedList}>
-                    {section.suggested.map((article) => {
-                      const assignedCourse = courseAssignments[article.id];
-                      const assignedCourseName = assignedCourse
-                        ? courses.find((item) => item.id === assignedCourse)?.title ??
-                          COURSE_NAMES[assignedCourse] ??
-                          'Course materials'
-                        : '';
+                  {expandedSuggested[section.courseCode] ? (
+                    <View style={styles.suggestedList}>
+                      {section.suggested.map((article) => {
+                        const assignedCourse = courseAssignments[article.id];
+                        const assignedCourseName = assignedCourse
+                          ? courses.find((item) => item.id === assignedCourse)?.title ??
+                            COURSE_NAMES[assignedCourse] ??
+                            'Course materials'
+                          : '';
 
-                      return (
-                        <ArticleCard
-                          key={article.id}
-                          article={article}
-                          actions={
-                            <>
-                              {isResourceSaved(article.id) ? (
-                                <ArticleActionButton
-                                  label="Saved"
-                                  status
-                                  accessibilityLabel={`Remove ${article.title} from Saved`}
-                                  onPress={() => handleToggleSave(article)}
-                                />
-                              ) : (
-                                <ArticleActionButton
-                                  label="Save"
-                                  accessibilityLabel={`Save ${article.title} to Saved`}
-                                  onPress={() => handleToggleSave(article)}
-                                />
-                              )}
-                              {assignedCourse ? (
-                                <ArticleActionButton
-                                  label={`Added to ${formatCourseLabel(
-                                    assignedCourse,
-                                    assignedCourseName,
-                                  )}`}
-                                  status
-                                  accessibilityLabel={`Remove ${article.title} from ${formatCourseLabel(
-                                    assignedCourse,
-                                    assignedCourseName,
-                                  )} folder`}
-                                  onPress={() =>
-                                    removeArticleFromCourse(article.id, assignedCourse)
-                                  }
-                                />
-                              ) : null}
-                              {assignedCourse === section.courseCode ? null : (
-                                <ArticleActionButton
-                                  label={`Add to ${formatCourseLabel(
-                                    section.courseCode,
-                                    section.courseName,
-                                  )} folder`}
-                                  accessibilityLabel={`Add ${article.title} to ${formatCourseLabel(
-                                    section.courseCode,
-                                    section.courseName,
-                                  )} folder`}
-                                  onPress={() =>
-                                    handleAddToFolder(article, section.courseCode)
-                                  }
-                                />
-                              )}
-                            </>
-                          }
-                        />
-                      );
-                    })}
-                  </View>
+                        return (
+                          <ArticleCard
+                            key={article.id}
+                            article={article}
+                            compact
+                            actions={
+                              <>
+                                {isResourceSaved(article.id) ? (
+                                  <ArticleActionButton
+                                    label="Saved"
+                                    status
+                                    accessibilityLabel={`Remove ${article.title} from Saved`}
+                                    onPress={() => handleToggleSave(article)}
+                                  />
+                                ) : (
+                                  <ArticleActionButton
+                                    label="Save"
+                                    accessibilityLabel={`Save ${article.title} to Saved`}
+                                    onPress={() => handleToggleSave(article)}
+                                  />
+                                )}
+                                {assignedCourse ? (
+                                  <ArticleActionButton
+                                    label={`Added to ${formatCourseLabel(
+                                      assignedCourse,
+                                      assignedCourseName,
+                                    )}`}
+                                    status
+                                    accessibilityLabel={`Remove ${article.title} from ${formatCourseLabel(
+                                      assignedCourse,
+                                      assignedCourseName,
+                                    )} folder`}
+                                    onPress={() =>
+                                      removeArticleFromCourse(article.id, assignedCourse)
+                                    }
+                                  />
+                                ) : null}
+                                {assignedCourse === section.courseCode ? null : (
+                                  <ArticleActionButton
+                                    label={`Add to ${formatCourseLabel(
+                                      section.courseCode,
+                                      section.courseName,
+                                    )} folder`}
+                                    accessibilityLabel={`Add ${article.title} to ${formatCourseLabel(
+                                      section.courseCode,
+                                      section.courseName,
+                                    )} folder`}
+                                    onPress={() =>
+                                      handleAddToFolder(article, section.courseCode)
+                                    }
+                                  />
+                                )}
+                              </>
+                            }
+                          />
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -632,10 +657,16 @@ const styles = StyleSheet.create({
   },
   suggestedSection: {
     marginTop: Spacing.lg,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     gap: Spacing.xs,
+  },
+  suggestedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.xs,
   },
   suggestedList: {
     marginTop: Spacing.md,
