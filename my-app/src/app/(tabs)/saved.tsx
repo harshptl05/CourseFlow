@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ShimmerButton } from '@/components/shimmer-button';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useSaved } from '@/context/SavedContext';
@@ -33,14 +32,16 @@ export default function SavedScreen() {
           <ThemedText type="body" color="muted" style={styles.emptyDescription}>
             Save a resource from Explore to add it to a course folder.
           </ThemedText>
-          <ShimmerButton
+          <Pressable
+            style={({ pressed }) => [styles.exploreButton, pressed && styles.exploreButtonPressed]}
+            accessibilityRole="button"
             accessibilityLabel="Explore resources"
             onPress={() => router.push('/search')}>
             <ThemedText type="label" style={styles.primaryButtonText}>
               Explore resources
             </ThemedText>
             <Feather name="arrow-right" size={16} color={Colors.white} />
-          </ShimmerButton>
+          </Pressable>
         </View>
       ) : (
         <View style={styles.resourceList}>
@@ -156,6 +157,19 @@ const styles = StyleSheet.create({
   },
   emptyDescription: {
     textAlign: 'center',
+  },
+  exploreButton: {
+    minHeight: Layout.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.xl,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+  },
+  exploreButtonPressed: {
+    opacity: 0.85,
   },
   resourceList: {
     gap: Spacing.md,
