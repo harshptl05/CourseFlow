@@ -14,6 +14,7 @@ import { Feather } from '@expo/vector-icons';
 
 import { ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
+import { StandaloneTabBar } from '@/components/course-flow-tab-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
 import {
@@ -154,16 +155,24 @@ export default function SearchScreen() {
     <View style={styles.screen}>
       {/* --- Header --- */}
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={handleBack}
-          style={styles.backButton}
-          activeOpacity={0.7}
-        >
-          <Feather name="chevron-left" size={20} color={Colors.primary} />
-          <ThemedText type="label" style={styles.headerTitle}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backButton}
+            hitSlop={10}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Feather name="chevron-left" size={22} color={Colors.primary} />
+            <ThemedText type="label" style={styles.backLabel}>
+              Back
+            </ThemedText>
+          </TouchableOpacity>
+          <ThemedText type="label" numberOfLines={1} style={styles.headerTitle}>
             {customCourse?.title ?? selectedTopic ?? 'Explore'}
           </ThemedText>
-        </TouchableOpacity>
+        </View>
 
         <TouchableOpacity
           activeOpacity={0.7}
@@ -485,6 +494,8 @@ export default function SearchScreen() {
         </ScrollView>
       )}
 
+      <StandaloneTabBar />
+
       <Modal
         visible={justSavedItem !== null}
         transparent
@@ -559,13 +570,29 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingBottom: Spacing.md,
   },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginRight: Spacing.sm,
+  },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    minHeight: Layout.touchTarget,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    marginLeft: -10,
+    borderRadius: Radius.md,
+    gap: 2,
+  },
+  backLabel: {
+    color: Colors.primary,
   },
   headerTitle: {
-    marginLeft: 4,
+    flexShrink: 1,
+    marginLeft: 2,
   },
   content: {
     paddingHorizontal: Layout.gutter,
