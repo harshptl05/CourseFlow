@@ -12,9 +12,10 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
-import { ArticleCard } from '@/components/article-card';
+import { ArticleActionButton, ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
 import { ThemedText } from '@/components/themed-text';
+import { COURSE_NAMES, getCourseCodes } from '@/constants/courses';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
 import {
   COURSE_TOPICS,
@@ -44,15 +45,16 @@ export default function SearchScreen() {
     saveResource,
     removeResource,
     addResourceToCourse,
-    isResourceInCourse,
+    removeArticleFromCourse,
     isResourceSaved,
     savedResources,
     courseAssignments,
     courses,
+    courseCounts,
   } = useSaved();
   const [selectedTopic, setSelectedTopic] = useState<string | null>(topic ?? null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'research'>('all');
-  const [justSavedItem, setJustSavedItem] = useState<Resource | null>(null);
+  const [articleToAdd, setArticleToAdd] = useState<Article | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const focusSearchWhenMounted = useRef(false);
 
@@ -87,6 +89,11 @@ export default function SearchScreen() {
         description: course.description,
       })),
   ];
+  const targetCourseCodes = getCourseCodes(
+    savedResources.map((resource) => resource.courseCode),
+    courseAssignments,
+    courses.map((course) => course.id),
+  );
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const matchingCourses = normalizedQuery
     ? courseOptions
@@ -126,20 +133,14 @@ export default function SearchScreen() {
 
     const resource = toResource(article);
     await saveResource(resource);
-    setJustSavedItem(resource);
   };
 
-  const handleAddToCourse = async (article: Article) => {
+  const handleAddToCourse = async (article: Article, courseCode: string) => {
     if (!isResourceSaved(article.id)) {
       await saveResource(toResource(article));
     }
 
-    addResourceToCourse(article.id, article.courseCode);
-  };
-
-  const openReadingList = () => {
-    setJustSavedItem(null);
-    router.push('/(tabs)/saved');
+    addResourceToCourse(article.id, courseCode);
   };
 
   const handleBack = () => {
@@ -228,12 +229,12 @@ export default function SearchScreen() {
 
           <ThemedText type="caption" color="muted" style={styles.verifiedCount}>
             {customCourse
-              ? `${customCourseResources.length} saved ${
-                  customCourseResources.length === 1 ? 'resource' : 'resources'
-                }`
-              : `${visibleArticles.length} verified ${
-                  visibleArticles.length === 1 ? 'resource' : 'resources'
-                }${activeCourse ? ` for ${activeCourse.code}` : ''}`}
+              ? `${courseCounts[customCourse.id]?.addedCount ?? customCourseResources.length} added · ${
+                  courseCounts[customCourse.id]?.suggestedCount ?? 0
+                } suggested`
+              : `${courseCounts[selectedCourseCode ?? '']?.addedCount ?? 0} added · ${
+                  courseCounts[selectedCourseCode ?? '']?.suggestedCount ?? topicArticles.length
+                } suggested · ${visibleArticles.length} shown`}
           </ThemedText>
 
           {/* Resource Cards List */}
@@ -257,35 +258,44 @@ export default function SearchScreen() {
                 article={article}
                 actions={
                   <>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleToggleSave(article)}
-                      accessibilityRole="button"
+                    <ArticleActionButton
+                      label={isResourceSaved(article.id) ? 'Saved' : 'Save'}
+                      status={isResourceSaved(article.id)}
                       accessibilityLabel={
                         isResourceSaved(article.id)
-                          ? `Remove ${article.title} from your reading list`
-                          : `Save ${article.title} to your reading list`
+                          ? `Remove ${article.title} from Saved`
+                          : `Save ${article.title} to Saved`
                       }
-                    >
-                      <ThemedText type="label" style={{ color: Colors.primary }}>
-                        {isResourceSaved(article.id) ? 'Saved ✓' : 'Save'}
-                      </ThemedText>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      disabled={isResourceInCourse(article.id, article.courseCode)}
-                      onPress={() => handleAddToCourse(article)}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isResourceInCourse(article.id, article.courseCode)
-                          ? `${article.title} is in ${article.courseCode}`
-                          : `Add ${article.title} to ${article.courseCode}`
-                      }
-                    >
-                      <ThemedText type="label" style={{ color: Colors.primary }}>
-                        {isResourceInCourse(article.id, article.courseCode) ? 'Added ✓' : 'Add'}
-                      </ThemedText>
-                    </TouchableOpacity>
+                      onPress={() => handleToggleSave(article)}
+                    />
+                    {courseAssignments[article.id] ? (
+                      <ArticleActionButton
+                        label={`Added to ${courseAssignments[article.id]}`}
+                        status
+                        accessibilityLabel={`Remove ${article.title} from ${courseAssignments[article.id]} folder`}
+                        onPress={() =>
+                          removeArticleFromCourse(
+                            article.id,
+                            courseAssignments[article.id],
+                          )
+                        }
+                      />
+                    ) : null}
+                    {selectedCourseCode ? (
+                      courseAssignments[article.id] === selectedCourseCode ? null : (
+                        <ArticleActionButton
+                          label={`Add to ${selectedCourseCode} folder`}
+                          accessibilityLabel={`Add ${article.title} to ${selectedCourseCode} folder`}
+                          onPress={() => handleAddToCourse(article, selectedCourseCode)}
+                        />
+                      )
+                    ) : (
+                      <ArticleActionButton
+                        label="Add to course"
+                        accessibilityLabel={`Add ${article.title} to a course`}
+                        onPress={() => setArticleToAdd(article)}
+                      />
+                    )}
                   </>
                 }
               />
@@ -405,7 +415,8 @@ export default function SearchScreen() {
                     key={course.code}
                     code={course.code}
                     icon={course.icon}
-                    resourceCount={`${articles.length} ${articles.length === 1 ? 'resource' : 'resources'}`}
+                    addedCount={courseCounts[course.code]?.addedCount ?? 0}
+                    suggestedCount={courseCounts[course.code]?.suggestedCount ?? articles.length}
                     suggestedReads={`• ${course.topic}`}
                     surface={course.surface}
                     onPress={() => setSelectedTopic(course.topic)}
@@ -462,20 +473,36 @@ export default function SearchScreen() {
                     key={latest.id}
                     article={latest}
                     actions={
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => handleToggleSave(latest)}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          isResourceSaved(latest.id)
-                            ? `Remove ${latest.title} from your reading list`
-                            : `Save ${latest.title} to your reading list`
-                        }
-                      >
-                        <ThemedText type="label" style={{ color: Colors.primary }}>
-                          {isResourceSaved(latest.id) ? 'Saved ✓' : 'Save'}
-                        </ThemedText>
-                      </TouchableOpacity>
+                      <>
+                        <ArticleActionButton
+                          label={isResourceSaved(latest.id) ? 'Saved' : 'Save'}
+                          status={isResourceSaved(latest.id)}
+                          accessibilityLabel={
+                            isResourceSaved(latest.id)
+                              ? `Remove ${latest.title} from Saved`
+                              : `Save ${latest.title} to Saved`
+                          }
+                          onPress={() => handleToggleSave(latest)}
+                        />
+                        {courseAssignments[latest.id] ? (
+                          <ArticleActionButton
+                            label={`Added to ${courseAssignments[latest.id]}`}
+                            status
+                            accessibilityLabel={`Remove ${latest.title} from ${courseAssignments[latest.id]} folder`}
+                            onPress={() =>
+                              removeArticleFromCourse(
+                                latest.id,
+                                courseAssignments[latest.id],
+                              )
+                            }
+                          />
+                        ) : null}
+                        <ArticleActionButton
+                          label="Add to course"
+                          accessibilityLabel={`Add ${latest.title} to a course`}
+                          onPress={() => setArticleToAdd(latest)}
+                        />
+                      </>
                     }
                   />
                 );
@@ -486,59 +513,50 @@ export default function SearchScreen() {
       )}
 
       <Modal
-        visible={justSavedItem !== null}
+        visible={articleToAdd !== null}
         transparent
-        animationType="none"
-        onRequestClose={() => setJustSavedItem(null)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setJustSavedItem(null)}
-        >
+        animationType="fade"
+        onRequestClose={() => setArticleToAdd(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setArticleToAdd(null)}>
           <Pressable
-            style={styles.bottomSheet}
-            onPress={(event) => event.stopPropagation()}
-          >
-            <View style={styles.sheetHeader}>
-              <ThemedText type="title" style={styles.sheetTitle}>
-                Saved to your reading list
-              </ThemedText>
+            style={styles.coursePicker}
+            onPress={(event) => event.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <ThemedText type="title">Add to course</ThemedText>
               <TouchableOpacity
-                onPress={() => setJustSavedItem(null)}
+                onPress={() => setArticleToAdd(null)}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel="Close confirmation"
-              >
+                accessibilityLabel="Close course picker">
                 <Feather name="x" size={18} color={Colors.primary} />
               </TouchableOpacity>
             </View>
+            {targetCourseCodes.map((courseCode) => {
+              const courseTitle =
+                courses.find((course) => course.id === courseCode)?.title ??
+                COURSE_NAMES[courseCode] ??
+                'Course materials';
 
-            <ThemedText type="body" color="muted" style={styles.savedItemName}>
-              {justSavedItem?.title}
-            </ThemedText>
-
-            <TouchableOpacity
-              style={styles.viewListButton}
-              onPress={openReadingList}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <ThemedText type="label" style={styles.viewListButtonText}>
-                View reading list
-              </ThemedText>
-              <Feather name="arrow-right" size={16} color={Colors.white} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.keepReadingButton}
-              onPress={() => setJustSavedItem(null)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-            >
-              <ThemedText type="label" style={styles.keepReadingText}>
-                Keep reading
-              </ThemedText>
-            </TouchableOpacity>
+              return (
+                <Pressable
+                  key={courseCode}
+                  style={styles.courseOption}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add to ${courseCode} — ${courseTitle}`}
+                  onPress={() => {
+                    if (articleToAdd) {
+                      handleAddToCourse(articleToAdd, courseCode);
+                    }
+                    setArticleToAdd(null);
+                  }}>
+                  <View style={styles.courseOptionText}>
+                    <ThemedText type="label">{courseCode}</ThemedText>
+                    <ThemedText type="caption" color="muted">{courseTitle}</ThemedText>
+                  </View>
+                  <Feather name="folder-plus" size={18} color={Colors.primary} />
+                </Pressable>
+              );
+            })}
           </Pressable>
         </Pressable>
       </Modal>
@@ -702,48 +720,34 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(32, 33, 42, 0.32)',
+    justifyContent: 'center',
+    padding: Layout.gutter,
+    backgroundColor: 'rgba(32, 33, 42, 0.4)',
   },
-  bottomSheet: {
+  coursePicker: {
     backgroundColor: Colors.bg,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: Layout.gutter,
-    paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.xl * 2,
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    gap: Spacing.sm,
   },
-  sheetHeader: {
+  pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.sm,
   },
-  sheetTitle: {
-    fontSize: 22,
-    lineHeight: 29,
-  },
-  savedItemName: {
-    marginBottom: Spacing.xl,
-  },
-  viewListButton: {
+  courseOption: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.primary,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.lg,
+    backgroundColor: Colors.white,
   },
-  viewListButtonText: {
-    color: Colors.white,
-  },
-  keepReadingButton: {
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-  },
-  keepReadingText: {
-    color: Colors.primary,
+  courseOptionText: {
+    gap: 2,
   },
 });

@@ -3,14 +3,27 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ArticleCard } from '@/components/article-card';
+import { ArticleActionButton, ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
 import { FadeIn } from '@/components/fade-in';
 import { Marquee } from '@/components/marquee';
 import { ShineBorder } from '@/components/shine-border';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
-import { ARTICLES, COURSE_TOPICS, getArticlesForCourse } from '@/data/articles';
+import { ARTICLES, COURSE_TOPICS, getArticlesForCourse, type Article } from '@/data/articles';
+import { useSaved, type Resource } from '@/context/SavedContext';
+
+function toResource(article: Article): Resource {
+  return {
+    id: article.id,
+    title: article.title,
+    category: article.source,
+    description: article.summary,
+    courseCode: article.courseCode,
+    dateInfo: article.dateInfo,
+    url: article.url,
+  };
+}
 
 const PUBLISHER_CHIPS = Array.from(
   new Set(ARTICLES.map((article) => article.source.split('·')[0].trim())),
@@ -18,10 +31,20 @@ const PUBLISHER_CHIPS = Array.from(
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { isResourceSaved, saveResource, removeResource, courseCounts } = useSaved();
   const totalReads = ARTICLES.length;
 
   const openTopic = (topic: string) => {
     router.push({ pathname: '/search', params: { topic } });
+  };
+
+  const handleToggleSave = async (article: Article) => {
+    if (isResourceSaved(article.id)) {
+      await removeResource(article.id);
+      return;
+    }
+
+    await saveResource(toResource(article));
   };
 
   return (
@@ -50,7 +73,7 @@ export default function HomeScreen() {
                 <Feather name="book-open" size={16} color={Colors.primary} />
               </View>
               <View style={styles.digestCopy}>
-                <ThemedText type="label">Today&apos;s reading desk</ThemedText>
+                <ThemedText type="label">Today&apos;s curated resources</ThemedText>
                 <ThemedText type="caption" color="muted">
                   {totalReads} curated reads across {COURSE_TOPICS.length} courses
                 </ThemedText>
@@ -90,7 +113,8 @@ export default function HomeScreen() {
                 key={course.code}
                 code={course.code}
                 icon={course.icon}
-                resourceCount={`${articles.length} ${articles.length === 1 ? 'resource' : 'resources'}`}
+                addedCount={courseCounts[course.code]?.addedCount ?? 0}
+                suggestedCount={courseCounts[course.code]?.suggestedCount ?? articles.length}
                 suggestedReads={`• ${course.topic}`}
                 surface={course.surface}
                 onPress={() => openTopic(course.topic)}
@@ -121,6 +145,10 @@ export default function HomeScreen() {
                   <ThemedText type="meta" color="muted">
                     {course.topic}
                   </ThemedText>
+                  <ThemedText type="meta" color="muted">
+                    {courseCounts[course.code]?.addedCount ?? 0} added ·{' '}
+                    {courseCounts[course.code]?.suggestedCount ?? articles.length} suggested
+                  </ThemedText>
                 </View>
                 <Pressable
                   hitSlop={8}
@@ -128,25 +156,45 @@ export default function HomeScreen() {
                   accessibilityLabel={`See all ${course.topic} resources`}
                   onPress={() => openTopic(course.topic)}>
                   <ThemedText type="caption" style={styles.seeAll}>
-                    See all {articles.length}
+                    See all
                   </ThemedText>
                 </Pressable>
               </View>
 
               <View style={styles.feedList}>
-                {articles.map((article, articleIndex) =>
-                  articleIndex === 0 ? (
+                {articles.map((article, articleIndex) => {
+                  const isSaved = isResourceSaved(article.id);
+                  const card = (
+                    <ArticleCard
+                      key={article.id}
+                      article={article}
+                      actions={
+                        <ArticleActionButton
+                          label={isSaved ? 'Saved' : 'Save'}
+                          status={isSaved}
+                          accessibilityLabel={
+                            isSaved
+                              ? `Remove ${article.title} from Saved`
+                              : `Save ${article.title} to Saved`
+                          }
+                          onPress={() => handleToggleSave(article)}
+                        />
+                      }
+                    />
+                  );
+
+                  return articleIndex === 0 ? (
                     <ShineBorder
                       key={article.id}
                       color={course.surface === 'cream' ? Colors.accent : Colors.primary}
                       duration={5200}
                       delay={courseIndex * 400}>
-                      <ArticleCard article={article} />
+                      {card}
                     </ShineBorder>
                   ) : (
-                    <ArticleCard key={article.id} article={article} />
-                  ),
-                )}
+                    card
+                  );
+                })}
               </View>
             </View>
           </FadeIn>

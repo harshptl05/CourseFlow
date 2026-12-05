@@ -41,6 +41,55 @@ export function openArticle(article: Article) {
   });
 }
 
+export function ArticleActionButton({
+  label,
+  accessibilityLabel,
+  onPress,
+  status = false,
+  destructive = false,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  status?: boolean;
+  destructive?: boolean;
+}) {
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.actionButton,
+        status && styles.statusButton,
+        destructive && styles.destructiveButton,
+        pressed && styles.actionButtonPressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}>
+      {status ? <Feather name="check" size={14} color="#237547" /> : null}
+      <ThemedText
+        type="label"
+        style={[
+          styles.actionButtonText,
+          status && styles.statusButtonText,
+          destructive && styles.destructiveButtonText,
+        ]}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+export function ArticleStatusBadge({ label }: { label: string }) {
+  return (
+    <View style={[styles.actionButton, styles.statusButton]} accessibilityRole="text">
+      <Feather name="check" size={14} color="#237547" />
+      <ThemedText type="label" style={[styles.actionButtonText, styles.statusButtonText]}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
 function ArticleThumbnail({ article, accent }: { article: Article; accent: Accent }) {
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -198,7 +247,7 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.lg,
+    gap: Spacing.sm,
   },
   readAction: {
     flexDirection: 'row',
@@ -207,5 +256,33 @@ const styles = StyleSheet.create({
   },
   actionText: {
     color: Colors.primary,
+  },
+  actionButton: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: '#f0f1ef',
+  },
+  actionButtonText: {
+    color: Colors.ink,
+  },
+  statusButton: {
+    backgroundColor: '#e8f4ec',
+  },
+  statusButtonText: {
+    color: '#237547',
+  },
+  destructiveButton: {
+    backgroundColor: '#fbe9e7',
+  },
+  destructiveButtonText: {
+    color: '#b42318',
+  },
+  actionButtonPressed: {
+    opacity: 0.72,
   },
 });
