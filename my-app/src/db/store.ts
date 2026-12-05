@@ -15,9 +15,17 @@ export interface UserProfile {
   isSignedIn: boolean;
 }
 
+export interface StoredCourse {
+  id: string;
+  title: string;
+  description: string;
+}
+
 export interface CourseFlowState {
   interests: ContentInterest[];
   savedResourceIds: string[];
+  courseAssignments: Record<string, string>;
+  courses: StoredCourse[];
   dailyBriefEnabled: boolean;
   dailyBriefTime: string;
   userProfile: UserProfile;
@@ -41,6 +49,8 @@ const DEFAULT_STATE: CourseFlowState = {
     { id: 'stat', name: 'Statistics', enabled: true },
   ],
   savedResourceIds: [],
+  courseAssignments: {},
+  courses: [],
   dailyBriefEnabled: false,
   dailyBriefTime: '7:00 AM',
   userProfile: {
@@ -69,6 +79,11 @@ function loadInitialState(): CourseFlowState {
         return {
           ...DEFAULT_STATE,
           ...parsed,
+          savedResourceIds: Array.isArray(parsed.savedResourceIds)
+            ? parsed.savedResourceIds
+            : [],
+          courseAssignments: parsed.courseAssignments ?? {},
+          courses: Array.isArray(parsed.courses) ? parsed.courses : [],
           userProfile: {
             ...DEFAULT_STATE.userProfile,
             ...(parsed.userProfile || {}),
@@ -107,10 +122,107 @@ export const db = {
 
   toggleSavedResource: (resourceId: string) => {
     const exists = currentState.savedResourceIds.includes(resourceId);
-    const updated = exists
-      ? currentState.savedResourceIds.filter((id) => id !== resourceId)
-      : [...currentState.savedResourceIds, resourceId];
-    saveState({ ...currentState, savedResourceIds: updated });
+    if (exists) {
+      const courseAssignments = { ...currentState.courseAssignments };
+      delete courseAssignments[resourceId];
+      saveState({
+        ...currentState,
+        savedResourceIds: currentState.savedResourceIds.filter((id) => id !== resourceId),
+        courseAssignments,
+      });
+      return;
+    }
+
+    saveState({
+      ...currentState,
+      savedResourceIds: [...currentState.savedResourceIds, resourceId],
+    });
+  },
+
+  saveArticle: (resourceId: string) => {
+    if (currentState.savedResourceIds.includes(resourceId)) {
+      return;
+    }
+
+    saveState({
+      ...currentState,
+      savedResourceIds: [...currentState.savedResourceIds, resourceId],
+    });
+  },
+
+  unsaveArticle: (resourceId: string) => {
+    const savedResourceIds = currentState.savedResourceIds.filter((id) => id !== resourceId);
+    const courseAssignments = { ...currentState.courseAssignments };
+    delete courseAssignments[resourceId];
+
+    if (
+      savedResourceIds.length === currentState.savedResourceIds.length &&
+      courseAssignments[resourceId] === currentState.courseAssignments[resourceId]
+    ) {
+      return;
+    }
+
+    saveState({
+      ...currentState,
+      savedResourceIds,
+      courseAssignments,
+    });
+  },
+
+  addArticleToCourse: (resourceId: string, courseCode: string) => {
+    if (currentState.courseAssignments[resourceId] === courseCode) {
+      return;
+    }
+
+    saveState({
+      ...currentState,
+      courseAssignments: {
+        ...currentState.courseAssignments,
+        [resourceId]: courseCode,
+      },
+    });
+  },
+
+  removeArticleFromCourse: (resourceId: string, courseCode: string) => {
+    if (currentState.courseAssignments[resourceId] !== courseCode) {
+      return;
+    }
+
+    const courseAssignments = { ...currentState.courseAssignments };
+    delete courseAssignments[resourceId];
+    saveState({ ...currentState, courseAssignments });
+  },
+
+  addCourse: (course: StoredCourse) => {
+    if (currentState.courses.some((item) => item.id === course.id)) {
+      return;
+    }
+
+    saveState({
+      ...currentState,
+      courses: [...currentState.courses, course],
+    });
+  },
+
+  deleteCourse: (courseCode: string) => {
+    const courses = currentState.courses.filter((course) => course.id !== courseCode);
+    const courseAssignments = Object.entries(currentState.courseAssignments).reduce<
+      Record<string, string>
+    >((remaining, [resourceId, assignedCourse]) => {
+      if (assignedCourse !== courseCode) {
+        remaining[resourceId] = assignedCourse;
+      }
+      return remaining;
+    }, {});
+
+    if (
+      courses.length === currentState.courses.length &&
+      Object.keys(courseAssignments).length === Object.keys(currentState.courseAssignments).length
+    ) {
+      return;
+    }
+
+    saveState({ ...currentState, courses, courseAssignments });
   },
 
   toggleDailyBrief: () => {
@@ -218,11 +330,19 @@ export function useCourseFlowDB() {
   return {
     interests: state.interests,
     savedResourceIds: state.savedResourceIds,
+    courseAssignments: state.courseAssignments,
+    courses: state.courses,
     dailyBriefEnabled: state.dailyBriefEnabled,
     dailyBriefTime: state.dailyBriefTime,
     userProfile: state.userProfile,
     toggleInterest: db.toggleInterest,
     toggleSavedResource: db.toggleSavedResource,
+    saveArticle: db.saveArticle,
+    unsaveArticle: db.unsaveArticle,
+    addArticleToCourse: db.addArticleToCourse,
+    removeArticleFromCourse: db.removeArticleFromCourse,
+    addCourse: db.addCourse,
+    deleteCourse: db.deleteCourse,
     toggleDailyBrief: db.toggleDailyBrief,
     setDailyBriefTime: db.setDailyBriefTime,
     updateUserProfile: db.updateUserProfile,
