@@ -56,6 +56,8 @@ export default function SearchScreen() {
   } = useSaved();
   const [selectedTopic, setSelectedTopic] = useState<string | null>(topic ?? null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'research'>('all');
+  const [selectedPublisher, setSelectedPublisher] = useState<string | null>(null);
+  const [selectedResourceType, setSelectedResourceType] = useState<string | null>(null);
   const [articleToAdd, setArticleToAdd] = useState<Article | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const focusSearchWhenMounted = useRef(false);
@@ -154,15 +156,15 @@ const matchingArticles = normalizedQuery
 
     addResourceToCourse(article.id, courseCode);
   };
-
-  const handleBack = () => {
-    if (selectedTopic) {
-      setSelectedTopic(null);
-    } else {
-      router.back();
-    }
-  };
-
+const handleBack = () => {
+  if (selectedTopic) {
+    setSelectedTopic(null);
+  } else if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/');
+  }
+};
   return (
     <View style={styles.screen}>
       {/* --- Header --- */}
@@ -565,7 +567,7 @@ const matchingArticles = normalizedQuery
       )}
 
       <StandaloneTabBar />
-
+      {articleToAdd !== null && (
       <Modal
         visible={articleToAdd !== null}
         transparent
@@ -613,7 +615,7 @@ const matchingArticles = normalizedQuery
             })}
           </Pressable>
         </Pressable>
-      </Modal>
+      </Modal> )}
     </View>
   );
 }
