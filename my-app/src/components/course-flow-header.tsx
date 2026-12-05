@@ -10,11 +10,13 @@ import { getInitials, useCourseFlowDB } from '@/db/store';
 
 function getFormattedDate(): string {
   const now = new Date();
-  const weekday = now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
-  const monthDay = now
-    .toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+  return now
+    .toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    })
     .toUpperCase();
-  return `${weekday},\n${monthDay}`;
 }
 
 export function CourseFlowHeader() {
@@ -26,7 +28,7 @@ export function CourseFlowHeader() {
   const dateLabel = getFormattedDate();
 
   return (
-    <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
+    <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) + 6 }]}>
       {/* --- Left Brand & Dynamic Date --- */}
       <View style={styles.brandRow}>
         <Feather name="columns" size={20} color={Colors.accent} style={styles.logoIcon} />
@@ -84,7 +86,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Layout.gutter,
-    paddingBottom: Spacing.lg,
+    paddingBottom: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
     backgroundColor: Colors.bg,

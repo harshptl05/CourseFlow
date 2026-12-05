@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -55,6 +56,42 @@ export function CourseFlowTabBar(props: any) {
             </Pressable>
           );
         })}
+      </View>
+    </View>
+  );
+}
+
+const STANDALONE_TABS = [
+  { name: 'index', title: 'Home', href: '/' },
+  { name: 'saved', title: 'Saved', href: '/saved' },
+  { name: 'courses', title: 'Courses', href: '/courses' },
+  { name: 'settings', title: 'Settings', href: '/settings' },
+] as const;
+
+export function StandaloneTabBar() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View style={[styles.shell, { paddingBottom: Math.max(insets.bottom, Spacing.sm) }]}>
+      <View style={styles.bar}>
+        {STANDALONE_TABS.map((tab) => (
+          <Pressable
+            key={tab.name}
+            style={styles.item}
+            accessibilityRole="button"
+            accessibilityLabel={tab.title}
+            onPress={() => router.replace(tab.href)}>
+            <Image
+              source={TAB_ICONS[tab.name]}
+              style={styles.icon}
+              contentFit="contain"
+            />
+            <ThemedText type="caption" color="muted" style={styles.label}>
+              {tab.title}
+            </ThemedText>
+          </Pressable>
+        ))}
       </View>
     </View>
   );
