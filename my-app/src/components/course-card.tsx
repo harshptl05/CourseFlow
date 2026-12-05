@@ -8,7 +8,8 @@ import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
 export type CourseCardProps = {
   code: string;
   icon: ImageSource | number;
-  resourceCount: string;
+  addedCount: number;
+  suggestedCount: number;
   suggestedReads: string;
   surface: 'tint' | 'cream';
   onPress?: () => void;
@@ -17,11 +18,14 @@ export type CourseCardProps = {
 export function CourseCard({
   code,
   icon,
-  resourceCount,
+  addedCount,
+  suggestedCount,
   suggestedReads,
   surface,
   onPress,
 }: CourseCardProps) {
+  const resourceCounts = `${addedCount} added · ${suggestedCount} suggested`;
+
   return (
     <Pressable
       style={({ pressed }) => [
@@ -30,7 +34,7 @@ export function CourseCard({
         pressed && styles.cardPressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${code}, ${resourceCount}, ${suggestedReads}`}
+      accessibilityLabel={`${code}, ${resourceCounts}, ${suggestedReads}`}
       onPress={onPress}>
       <View style={styles.heading}>
         <View style={styles.iconTile}>
@@ -44,7 +48,7 @@ export function CourseCard({
         <Feather name="arrow-up-right" size={16} color={Colors.muted} />
       </View>
       <ThemedText type="caption" color="muted">
-        {resourceCount}
+        {resourceCounts}
       </ThemedText>
       <ThemedText type="meta" color="accent">
         {suggestedReads}
