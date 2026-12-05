@@ -2,11 +2,24 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ArticleCard } from '@/components/article-card';
+import { ArticleActionButton, ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
-import { ARTICLES, COURSE_TOPICS, getArticlesForCourse } from '@/data/articles';
+import { ARTICLES, COURSE_TOPICS, getArticlesForCourse, type Article } from '@/data/articles';
+import { useSaved, type Resource } from '@/context/SavedContext';
+
+function toResource(article: Article): Resource {
+  return {
+    id: article.id,
+    title: article.title,
+    category: article.source,
+    description: article.summary,
+    courseCode: article.courseCode,
+    dateInfo: article.dateInfo,
+    url: article.url,
+  };
+}
 
 const PUBLISHER_CHIPS = Array.from(
   new Set(ARTICLES.map((article) => article.source.split('·')[0].trim())),
@@ -14,10 +27,20 @@ const PUBLISHER_CHIPS = Array.from(
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { isResourceSaved, saveResource, removeResource, courseCounts } = useSaved();
   const totalReads = ARTICLES.length;
 
   const openTopic = (topic: string) => {
     router.push({ pathname: '/search', params: { topic } });
+  };
+
+  const handleToggleSave = async (article: Article) => {
+    if (isResourceSaved(article.id)) {
+      await removeResource(article.id);
+      return;
+    }
+
+    await saveResource(toResource(article));
   };
 
   return (
@@ -78,7 +101,8 @@ export default function HomeScreen() {
                 key={course.code}
                 code={course.code}
                 icon={course.icon}
-                resourceCount={`${articles.length} ${articles.length === 1 ? 'resource' : 'resources'}`}
+                addedCount={courseCounts[course.code]?.addedCount ?? 0}
+                suggestedCount={courseCounts[course.code]?.suggestedCount ?? articles.length}
                 suggestedReads={`• ${course.topic}`}
                 surface={course.surface}
                 onPress={() => openTopic(course.topic)}
@@ -109,7 +133,27 @@ export default function HomeScreen() {
               return null;
             }
 
-            return <ArticleCard key={latest.id} article={latest} compact />;
+            const isSaved = isResourceSaved(latest.id);
+
+            return (
+              <ArticleCard
+                key={latest.id}
+                article={latest}
+                compact
+                actions={
+                  <ArticleActionButton
+                    label={isSaved ? 'Saved' : 'Save'}
+                    status={isSaved}
+                    accessibilityLabel={
+                      isSaved
+                        ? `Remove ${latest.title} from Saved`
+                        : `Save ${latest.title} to Saved`
+                    }
+                    onPress={() => handleToggleSave(latest)}
+                  />
+                }
+              />
+            );
           })}
         </View>
       </View>
