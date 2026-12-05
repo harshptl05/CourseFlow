@@ -54,13 +54,13 @@ export default function HomeScreen() {
         <Pressable
           style={({ pressed }) => [styles.digest, pressed && styles.digestPressed]}
           accessibilityRole="button"
-          accessibilityLabel="Explore all curated resources"
+          accessibilityLabel="Search materials or courses"
           onPress={() => router.push('/search')}>
           <View style={styles.digestIcon}>
-            <Feather name="book-open" size={16} color={Colors.primary} />
+          <Feather name="search" size={24} color={Colors.primary} />
           </View>
           <View style={styles.digestCopy}>
-            <ThemedText type="label">Today&apos;s reading desk</ThemedText>
+          <ThemedText type="label">Search materials or courses</ThemedText>
             <ThemedText type="caption" color="muted">
               {totalReads} curated reads across {COURSE_TOPICS.length} courses
             </ThemedText>
