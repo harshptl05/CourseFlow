@@ -4,6 +4,12 @@ export const COURSE_NAMES: Record<string, string> = {
   'STAT 3355': 'Statistics',
 };
 
+export const COURSE_KEYWORDS: Record<string, string[]> = {
+  'CS 4375': ['AI', 'artificial intelligence', 'neural networks', 'ML'],
+  'CS 3354': ['programming', 'coding', 'software development'],
+  'STAT 3355': ['probability', 'data analysis', 'regression'],
+};
+
 export const DEFAULT_COURSE_CODES = ['CS 4375', 'CS 3354', 'STAT 3355'];
 
 export function getCourseCodes(
