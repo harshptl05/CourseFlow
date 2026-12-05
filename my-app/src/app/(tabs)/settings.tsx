@@ -5,6 +5,7 @@ import {
   NativeSyntheticEvent,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -43,10 +44,12 @@ const TIME_SLOTS = [
 export default function SettingsScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const [activeView, setActiveView] = useState<'main' | 'interests' | 'dailyBrief' | 'notifications'>('main');  
+  const [activeView, setActiveView] = useState<
+    'main' | 'interests' | 'dailyBrief' | 'notifications' | 'account'
+  >('main');
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const timeScrollRef = useRef<ScrollView>(null);
+  const timeScrollRef = useRef<ScrollViewInstance>(null);
 
   const {
     interests,
