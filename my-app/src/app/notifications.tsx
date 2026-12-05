@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { StandaloneTabBar } from '@/components/course-flow-tab-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
 
@@ -50,7 +51,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     id: 'stat-digest',
     kind: 'resource',
     title: 'Tidy Data is trending in your field',
-    body: 'Saved by 40 other students in STAT 3355 this week. Add it to your reading list before the midterm.',
+    body: 'Saved by 40 other students in STAT 3355 this week. Save it to Saved before the midterm.',
     courseCode: 'STAT 3355',
     timeAgo: '5h ago',
     group: 'Today',
@@ -70,7 +71,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     id: 'reading-reminder',
     kind: 'reminder',
     title: 'You have 2 unread saves',
-    body: 'Pick up where you left off in your reading list.',
+    body: 'Review your saved resources in Saved.',
     timeAgo: '3d ago',
     group: 'Earlier this week',
     unread: false,
@@ -93,16 +94,22 @@ export default function NotificationsScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Go back">
-          <Feather name="chevron-left" size={20} color={Colors.primary} />
+        <View style={styles.headerLeft}>
+          <Pressable
+            style={styles.backButton}
+            hitSlop={10}
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back">
+            <Feather name="chevron-left" size={22} color={Colors.primary} />
+            <ThemedText type="label" style={styles.backLabel}>
+              Back
+            </ThemedText>
+          </Pressable>
           <ThemedText type="label" style={styles.headerTitle}>
             Notifications
           </ThemedText>
-        </Pressable>
+        </View>
 
         {unreadCount > 0 ? (
           <Pressable
@@ -190,6 +197,8 @@ export default function NotificationsScreen() {
           <Feather name="arrow-right" size={16} color={Colors.white} />
         </Pressable>
       </ScrollView>
+
+      <StandaloneTabBar />
     </View>
   );
 }
@@ -207,13 +216,26 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingBottom: Spacing.md,
   },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    minHeight: Layout.touchTarget,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    marginLeft: -10,
+    borderRadius: Radius.md,
+    gap: 2,
+  },
+  backLabel: {
+    color: Colors.primary,
   },
   headerTitle: {
-    marginLeft: 4,
+    marginLeft: 2,
   },
   markAll: {
     color: Colors.primary,
