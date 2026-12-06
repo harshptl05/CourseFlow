@@ -1,4 +1,11 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Modal,
   NativeScrollEvent,
@@ -14,8 +21,20 @@ import {
 } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { PasswordField, PasswordRequirements } from '@/app/auth';
+import { HelpModal } from '@/components/help-modal';
+import { InfoTooltip, TooltipPoint } from '@/components/info-tooltip';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
 import {
@@ -110,10 +129,12 @@ function SubHeader({
   title,
   onBack,
   backLabel = 'Settings',
+  info,
 }: {
   title: string;
   onBack: () => void;
   backLabel?: string;
+  info?: ReactNode;
 }) {
   return (
     <View style={styles.subHeader}>
@@ -128,9 +149,85 @@ function SubHeader({
           {backLabel}
         </ThemedText>
       </Pressable>
-      <ThemedText type="title" style={styles.subHeaderTitle}>
-        {title}
-      </ThemedText>
+      <View style={styles.subHeaderTitleRow}>
+        <ThemedText type="title">{title}</ThemedText>
+        {info ? (
+          <InfoTooltip title={title} size={18}>
+            {info}
+          </InfoTooltip>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const HELP_PULSES = 3;
+
+function HelpButton({
+  onPress,
+  pulse,
+  onPulsed,
+}: {
+  onPress: () => void;
+  pulse: boolean;
+  onPulsed: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const halo = useSharedValue(1);
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (!pulse) return;
+    onPulsed();
+    if (reduceMotion) return;
+
+    halo.value = 0;
+    halo.value = withDelay(
+      250,
+      withRepeat(
+        withTiming(1, { duration: 1100, easing: Easing.out(Easing.quad) }),
+        HELP_PULSES,
+        false,
+      ),
+    );
+    scale.value = withDelay(
+      250,
+      withRepeat(
+        withSequence(
+          withTiming(1.1, { duration: 220, easing: Easing.out(Easing.quad) }),
+          withTiming(1, { duration: 880, easing: Easing.inOut(Easing.quad) }),
+        ),
+        HELP_PULSES,
+        false,
+      ),
+    );
+  }, [pulse, onPulsed, reduceMotion, halo, scale]);
+
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: 0.5 * (1 - halo.value),
+    transform: [{ scaleX: 1 + halo.value * 0.35 }, { scaleY: 1 + halo.value * 0.8 }],
+  }));
+  const buttonStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <View style={styles.helpWrap}>
+      <Animated.View pointerEvents="none" style={[styles.helpHalo, haloStyle]} />
+      <Animated.View style={buttonStyle}>
+        <Pressable
+          onPress={onPress}
+          hitSlop={4}
+          style={({ pressed }) => [styles.helpBtn, pressed && styles.backButtonPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Help and quick guide"
+        >
+          <Feather name="help-circle" size={18} color={Colors.primary} />
+          <ThemedText type="label" style={{ color: Colors.primary }}>
+            Help
+          </ThemedText>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
@@ -269,6 +366,9 @@ export default function SettingsScreen() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [helpVisible, setHelpVisible] = useState(false);
+  const [helpPulsePending, setHelpPulsePending] = useState(true);
+  const markHelpPulsed = useCallback(() => setHelpPulsePending(false), []);
 
   // Change password form local state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -288,12 +388,18 @@ export default function SettingsScreen() {
     const unsubscribeBlur = navigation.addListener('blur', () => {
       setShowDiscardModal(false);
       setShowSignOutModal(false);
+      setHelpVisible(false);
       setActiveView('main');
+    });
+
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      setHelpPulsePending(true);
     });
 
     return () => {
       unsubscribeTabPress?.();
       unsubscribeBlur?.();
+      unsubscribeFocus?.();
     };
   }, [navigation]);
 
@@ -787,7 +893,25 @@ export default function SettingsScreen() {
 
     body = (
       <>
-        <SubHeader title="Daily Brief" onBack={handleBack} />
+        <SubHeader
+          title="Daily Brief"
+          onBack={handleBack}
+          info={
+            <>
+              <ThemedText type="body" color="muted">
+                The Daily Brief is one digest of new readings for your courses, sent once a day at
+                the time you choose.
+              </ThemedText>
+              <TooltipPoint label="What's included">
+                New readings that match your courses and your Content interests.
+              </TooltipPoint>
+              <TooltipPoint label="When it arrives">
+                Pick any time from 5:00 AM to 10:00 PM in 30-minute steps, then tap Save
+                preferences.
+              </TooltipPoint>
+            </>
+          }
+        />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -934,7 +1058,26 @@ export default function SettingsScreen() {
 
     body = (
       <>
-        <SubHeader title="Content interests" onBack={handleBack} />
+        <SubHeader
+          title="Content interests"
+          onBack={handleBack}
+          info={
+            <>
+              <ThemedText type="body" color="muted">
+                Content interests are the topics CourseFlow uses to pick readings for your feed and
+                Daily Brief.
+              </ThemedText>
+              <TooltipPoint label="Turn a topic off">
+                You&apos;ll see fewer readings about it. Your saved readings and course folders
+                aren&apos;t affected.
+              </TooltipPoint>
+              <TooltipPoint label="Add your own">
+                Type a topic, like Computer Vision, and tap Add. Remove custom topics with the
+                trash icon.
+              </TooltipPoint>
+            </>
+          }
+        />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -1038,7 +1181,23 @@ export default function SettingsScreen() {
     /* --- Notifications Subscreen --- */
     body = (
       <>
-        <SubHeader title="Notifications" onBack={handleBack} />
+        <SubHeader
+          title="Notifications"
+          onBack={handleBack}
+          info={
+            <>
+              <TooltipPoint label="Daily Brief alerts">
+                Tells you when your Daily Brief is ready and reminds you about saved readings.
+              </TooltipPoint>
+              <TooltipPoint label="New course reads">
+                Tells you when new readings are suggested for the courses you teach.
+              </TooltipPoint>
+              <ThemedText type="caption" color="muted">
+                Turning a type off also hides it from the bell in the top bar.
+              </ThemedText>
+            </>
+          }
+        />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -1102,7 +1261,14 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <ThemedText type="title">Settings</ThemedText>
+        <View style={styles.titleRow}>
+          <ThemedText type="title">Settings</ThemedText>
+          <HelpButton
+            onPress={() => setHelpVisible(true)}
+            pulse={helpPulsePending}
+            onPulsed={markHelpPulsed}
+          />
+        </View>
 
         {/* --- Profile Card --- */}
         <View style={styles.profileCard}>
@@ -1190,6 +1356,22 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* --- Help --- */}
+        <View style={styles.section}>
+          <ThemedText type="caption" color="muted" style={styles.sectionLabel}>
+            HELP
+          </ThemedText>
+          <View style={styles.card}>
+            <SettingsRow
+              icon="help-circle"
+              label="Help & Quick Guide"
+              description="Searching, saving, and customizing your feed"
+              isLast
+              onPress={() => setHelpVisible(true)}
+            />
+          </View>
+        </View>
+
         {/* --- Footer Tagline --- */}
         <ThemedText type="caption" color="muted" style={styles.footerText}>
           CourseFlow
@@ -1270,6 +1452,8 @@ export default function SettingsScreen() {
         </Pressable>
       </Modal>
 
+      <HelpModal visible={helpVisible} onClose={() => setHelpVisible(false)} />
+
       {/* --- Sign Out Confirmation --- */}
       <Modal
         visible={showSignOutModal}
@@ -1338,8 +1522,36 @@ const styles = StyleSheet.create({
   backButtonPressed: {
     opacity: 0.6,
   },
-  subHeaderTitle: {
+  subHeaderTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
     marginBottom: Spacing.xs,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  helpWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpHalo: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+  },
+  helpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: Layout.touchTarget - 4,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.pill,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.tint,
   },
   content: {
     paddingHorizontal: Layout.gutter,

@@ -38,6 +38,7 @@ export interface CourseFlowState {
   dailyBriefTime: string;
   notificationPrefs: NotificationPrefs;
   readNotificationIds: string[];
+  quickGuideDismissed: boolean;
   userProfile: UserProfile;
   accounts: UserProfile[];
 }
@@ -81,6 +82,7 @@ const DEFAULT_STATE: CourseFlowState = {
   dailyBriefTime: DEFAULT_DAILY_BRIEF_TIME,
   notificationPrefs: { dailyBriefAlerts: true, newCourseReads: true },
   readNotificationIds: [],
+  quickGuideDismissed: false,
   userProfile: {
     ...DEFAULT_PROF_ACCOUNT,
     isSignedIn: false,
@@ -208,6 +210,7 @@ function loadInitialState(): CourseFlowState {
           readNotificationIds: Array.isArray(parsed.readNotificationIds)
             ? parsed.readNotificationIds
             : [],
+          quickGuideDismissed: parsed.quickGuideDismissed === true,
           userProfile: {
             ...DEFAULT_STATE.userProfile,
             ...(parsed.userProfile || {}),
@@ -408,6 +411,13 @@ export const db = {
     });
   },
 
+  dismissQuickGuide: () => {
+    if (currentState.quickGuideDismissed) {
+      return;
+    }
+    saveState({ ...currentState, quickGuideDismissed: true });
+  },
+
   updateUserProfile: (updates: Partial<UserProfile>) => {
     const updatedProfile: UserProfile = {
       ...currentState.userProfile,
@@ -531,6 +541,7 @@ export function useCourseFlowDB() {
     dailyBriefTime: state.dailyBriefTime,
     notificationPrefs: state.notificationPrefs,
     readNotificationIds: state.readNotificationIds,
+    quickGuideDismissed: state.quickGuideDismissed,
     userProfile: state.userProfile,
     toggleInterest: db.toggleInterest,
     setInterests: db.setInterests,
@@ -546,6 +557,7 @@ export function useCourseFlowDB() {
     setDailyBrief: db.setDailyBrief,
     setNotificationPrefs: db.setNotificationPrefs,
     markNotificationsRead: db.markNotificationsRead,
+    dismissQuickGuide: db.dismissQuickGuide,
     updateUserProfile: db.updateUserProfile,
     accountExists: db.accountExists,
     changePassword: db.changePassword,
