@@ -15,16 +15,20 @@ import {
 import { useNavigation, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
+import { PasswordField, PasswordRequirements } from '@/app/auth';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
 import {
+  checkEmail,
   type ContentInterest,
   DAILY_BRIEF_TIME_SLOTS as TIME_SLOTS,
   getInitials,
+  isStrongPassword,
   type NotificationPrefs,
   useCourseFlowDB,
 } from '@/db/store';
 
+const ERROR_COLOR = '#C0392B';
 const ITEM_HEIGHT = 44;
 const MAX_INTEREST_LENGTH = 40;
 const SNAP_DELAY_MS = 120;
@@ -37,7 +41,13 @@ function clampSlot(index: number) {
   return Math.max(0, Math.min(index, TIME_SLOTS.length - 1));
 }
 
-type SettingsView = 'main' | 'interests' | 'dailyBrief' | 'notifications' | 'account';
+type SettingsView =
+  | 'main'
+  | 'interests'
+  | 'dailyBrief'
+  | 'notifications'
+  | 'account'
+  | 'password';
 type PreferenceView = 'interests' | 'dailyBrief' | 'notifications';
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
 
@@ -96,7 +106,15 @@ function SettingsSwitch({
   );
 }
 
-function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
+function SubHeader({
+  title,
+  onBack,
+  backLabel = 'Settings',
+}: {
+  title: string;
+  onBack: () => void;
+  backLabel?: string;
+}) {
   return (
     <View style={styles.subHeader}>
       <Pressable
@@ -104,10 +122,10 @@ function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
         hitSlop={8}
         style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
         accessibilityRole="button"
-        accessibilityLabel="Back to settings">
+        accessibilityLabel={`Back to ${backLabel.toLowerCase()}`}>
         <Feather name="chevron-left" size={22} color={Colors.primary} />
         <ThemedText type="label" style={{ color: Colors.primary }}>
-          Settings
+          {backLabel}
         </ThemedText>
       </Pressable>
       <ThemedText type="title" style={styles.subHeaderTitle}>
@@ -230,6 +248,8 @@ export default function SettingsScreen() {
     setNotificationPrefs,
     userProfile,
     updateUserProfile,
+    accountExists,
+    changePassword,
     signOut,
   } = useCourseFlowDB();
 
@@ -246,16 +266,28 @@ export default function SettingsScreen() {
   const [nameInput, setNameInput] = useState(userProfile.name);
   const [universityInput, setUniversityInput] = useState(userProfile.university);
   const [gmailInput, setGmailInput] = useState(userProfile.gmail);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
+
+  // Change password form local state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Reset to the main Settings view whenever the Settings tab is pressed or re-entered
   useEffect(() => {
     const unsubscribeTabPress = (navigation as any).addListener('tabPress', () => {
       setShowDiscardModal(false);
+      setShowSignOutModal(false);
       setActiveView('main');
     });
 
     const unsubscribeBlur = navigation.addListener('blur', () => {
       setShowDiscardModal(false);
+      setShowSignOutModal(false);
       setActiveView('main');
     });
 
@@ -341,7 +373,18 @@ export default function SettingsScreen() {
     setNameInput(userProfile.name);
     setUniversityInput(userProfile.university);
     setGmailInput(userProfile.gmail);
+    setEmailError(null);
+    setEmailSuggestion(null);
     setActiveView('account');
+  };
+
+  const openChangePassword = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setShowPasswords(false);
+    setPasswordError(null);
+    setActiveView('password');
   };
 
   const leavePreferences = () => {
@@ -453,7 +496,20 @@ export default function SettingsScreen() {
     setInterestError(null);
   };
 
+  const validateAccountEmail = () => {
+    const email = gmailInput.trim();
+    const result = checkEmail(email);
+    let error = result.error;
+    if (!error && email.toLowerCase() !== userProfile.gmail.toLowerCase() && accountExists(email)) {
+      error = 'Another account already uses this email.';
+    }
+    setEmailError(error);
+    setEmailSuggestion(result.suggestion);
+    return !error;
+  };
+
   const handleSaveAccount = () => {
+    if (!validateAccountEmail()) return;
     updateUserProfile({
       name: nameInput.trim() || 'Educator',
       university: universityInput.trim(),
@@ -463,7 +519,33 @@ export default function SettingsScreen() {
     setActiveView('main');
   };
 
-  const handleSignOut = () => {
+  const handleChangePassword = () => {
+    if (!currentPassword) {
+      setPasswordError('Enter your current password.');
+      return;
+    }
+    if (!isStrongPassword(newPassword)) {
+      setPasswordError('Choose a new password that meets every requirement below.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError("The new passwords don't match.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('Choose a password that is different from your current one.');
+      return;
+    }
+    if (!changePassword(currentPassword, newPassword)) {
+      setPasswordError('Your current password is incorrect.');
+      return;
+    }
+    showToast('Password updated');
+    setActiveView('account');
+  };
+
+  const confirmSignOut = () => {
+    setShowSignOutModal(false);
     signOut();
     setActiveView('main');
     router.replace('/auth');
@@ -472,8 +554,97 @@ export default function SettingsScreen() {
   let body: ReactNode;
 
   /* --- Account Subscreen --- */
-  if (activeView === 'account') {
-    const previewInitials = getInitials(nameInput || userProfile.name);
+  if (activeView === 'password') {
+    /* --- Change Password Subscreen --- */
+    body = (
+      <>
+        <SubHeader
+          title="Change password"
+          backLabel="Account"
+          onBack={() => setActiveView('account')}
+        />
+
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <ThemedText type="body" color="muted">
+            Enter your current password, then choose a new one for signing in to CourseFlow.
+          </ThemedText>
+
+          <View style={styles.formSection}>
+            <PasswordField
+              label="Current password"
+              value={currentPassword}
+              onChangeText={(text) => {
+                setCurrentPassword(text);
+                setPasswordError(null);
+              }}
+              placeholder="Enter your current password"
+              visible={showPasswords}
+              onToggleVisible={() => setShowPasswords((prev) => !prev)}
+            />
+            <PasswordField
+              label="New password"
+              value={newPassword}
+              onChangeText={(text) => {
+                setNewPassword(text);
+                setPasswordError(null);
+              }}
+              placeholder="Create a new password"
+              visible={showPasswords}
+              onToggleVisible={() => setShowPasswords((prev) => !prev)}
+            />
+            <PasswordField
+              label="Confirm new password"
+              value={confirmNewPassword}
+              onChangeText={(text) => {
+                setConfirmNewPassword(text);
+                setPasswordError(null);
+              }}
+              placeholder="Re-enter your new password"
+              visible={showPasswords}
+              onToggleVisible={() => setShowPasswords((prev) => !prev)}
+            />
+            <PasswordRequirements password={newPassword} confirmPassword={confirmNewPassword} />
+          </View>
+
+          {passwordError ? (
+            <ThemedText type="caption" style={styles.errorText} accessibilityRole="alert">
+              {passwordError}
+            </ThemedText>
+          ) : null}
+
+          <View style={styles.preferenceActions}>
+            <Pressable
+              onPress={handleChangePassword}
+              style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
+              accessibilityRole="button"
+            >
+              <ThemedText type="label" style={{ color: Colors.white }}>
+                Update password
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              onPress={() => setActiveView('account')}
+              style={({ pressed }) => [styles.cancelBtn, pressed && styles.rowPressed]}
+              accessibilityRole="button"
+            >
+              <ThemedText type="label" color="muted">
+                Cancel
+              </ThemedText>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </>
+    );
+  } else if (activeView === 'account') {
+    /* --- Account Subscreen --- */
+    const isAccountDirty =
+      nameInput.trim() !== userProfile.name ||
+      universityInput.trim() !== userProfile.university ||
+      gmailInput.trim() !== userProfile.gmail;
 
     body = (
       <>
@@ -484,26 +655,6 @@ export default function SettingsScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* --- Live Profile Preview Card --- */}
-          <View style={styles.profileCard}>
-            <ThemedText type="display" style={styles.initials}>
-              {previewInitials}
-            </ThemedText>
-            <ThemedText type="title" style={styles.name}>
-              {nameInput.trim() || 'Your Name'}
-            </ThemedText>
-            <ThemedText type="caption" color="muted">
-              {universityInput.trim()
-                ? `${universityInput.trim()} · Teaching workspace`
-                : 'Your teaching workspace'}
-            </ThemedText>
-            {gmailInput.trim() ? (
-              <ThemedText type="caption" style={{ color: Colors.primary, marginTop: 2 }}>
-                {gmailInput.trim()}
-              </ThemedText>
-            ) : null}
-          </View>
-
           {/* --- Editable Form Fields --- */}
           <View style={styles.formSection}>
             <View style={styles.fieldGroup}>
@@ -529,41 +680,102 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.fieldGroup}>
-              <ThemedText type="label">Gmail</ThemedText>
+              <ThemedText type="label">Email</ThemedText>
               <TextInput
                 value={gmailInput}
-                onChangeText={setGmailInput}
-                placeholder="you@gmail.com"
+                onChangeText={(text) => {
+                  setGmailInput(text);
+                  if (emailError) {
+                    setEmailError(null);
+                    setEmailSuggestion(null);
+                  }
+                }}
+                onBlur={() => {
+                  if (gmailInput.trim()) validateAccountEmail();
+                }}
+                placeholder="you@university.edu"
                 placeholderTextColor={Colors.muted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                style={styles.textInput}
+                style={[styles.textInput, !!emailError && styles.inputError]}
+                accessibilityLabel="Email"
+              />
+              {emailError ? (
+                <View style={styles.emailFeedback}>
+                  <ThemedText type="caption" style={styles.errorText}>
+                    {emailError}
+                    {emailSuggestion ? ` Did you mean ${emailSuggestion}?` : ''}
+                  </ThemedText>
+                  {emailSuggestion ? (
+                    <Pressable
+                      onPress={() => {
+                        setGmailInput(emailSuggestion);
+                        setEmailError(null);
+                        setEmailSuggestion(null);
+                      }}
+                      style={styles.suggestionBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use ${emailSuggestion}`}
+                    >
+                      <ThemedText type="caption" style={styles.suggestionText}>
+                        Use suggestion
+                      </ThemedText>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          </View>
+
+          <Pressable
+            onPress={handleSaveAccount}
+            disabled={!isAccountDirty}
+            style={({ pressed }) => [
+              styles.saveBtn,
+              !isAccountDirty && styles.saveBtnDisabled,
+              pressed && styles.saveBtnPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !isAccountDirty }}
+          >
+            <ThemedText type="label" style={{ color: Colors.white }}>
+              Save changes
+            </ThemedText>
+          </Pressable>
+
+          {/* --- Security --- */}
+          <View style={styles.section}>
+            <ThemedText type="caption" color="muted" style={styles.sectionLabel}>
+              SECURITY
+            </ThemedText>
+            <View style={styles.card}>
+              <SettingsRow
+                icon="lock"
+                label="Change password"
+                description="Update the password you use to sign in"
+                isLast
+                onPress={openChangePassword}
               />
             </View>
           </View>
 
-          {/* --- Account Actions --- */}
-          <View style={styles.accountActions}>
-            <TouchableOpacity
-              style={styles.primaryActionBtn}
-              activeOpacity={0.8}
-              onPress={handleSaveAccount}
-            >
-              <ThemedText type="label" style={{ color: Colors.primary }}>
-                Save changes
-              </ThemedText>
-            </TouchableOpacity>
-
+          {/* --- Sign Out --- */}
+          <View style={styles.signOutSection}>
             <TouchableOpacity
               style={styles.signOutBtn}
               activeOpacity={0.7}
-              onPress={handleSignOut}
+              onPress={() => setShowSignOutModal(true)}
+              accessibilityRole="button"
             >
+              <Feather name="log-out" size={16} color={ERROR_COLOR} />
               <ThemedText type="label" style={styles.signOutText}>
                 Sign out
               </ThemedText>
             </TouchableOpacity>
+            <ThemedText type="caption" color="muted" style={styles.footerText}>
+              You&apos;ll need your email and password to sign back in.
+            </ThemedText>
           </View>
         </ScrollView>
       </>
@@ -893,15 +1105,24 @@ export default function SettingsScreen() {
         <ThemedText type="title">Settings</ThemedText>
 
         {/* --- Profile Card --- */}
-        <Pressable
-          style={({ pressed }) => [styles.profileCard, pressed && styles.profileCardPressed]}
-          onPress={openAccount}
-          accessibilityRole="button"
-          accessibilityLabel="Edit account"
-        >
-          <ThemedText type="display" style={styles.initials}>
-            {initials}
-          </ThemedText>
+        <View style={styles.profileCard}>
+          <View style={styles.profileTopRow}>
+            <ThemedText type="display" style={styles.initials}>
+              {initials}
+            </ThemedText>
+            <Pressable
+              onPress={openAccount}
+              hitSlop={6}
+              style={({ pressed }) => [styles.editBtn, pressed && styles.profileCardPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+            >
+              <Feather name="edit-2" size={14} color={Colors.primary} />
+              <ThemedText type="label" style={{ color: Colors.primary }}>
+                Edit
+              </ThemedText>
+            </Pressable>
+          </View>
           <ThemedText type="title" style={styles.name}>
             {userProfile.name}
           </ThemedText>
@@ -913,7 +1134,7 @@ export default function SettingsScreen() {
               {userProfile.gmail}
             </ThemedText>
           ) : null}
-        </Pressable>
+        </View>
 
         {/* --- Preferences --- */}
         <View style={styles.section}>
@@ -962,7 +1183,7 @@ export default function SettingsScreen() {
             <SettingsRow
               icon="user"
               label="Account"
-              description={userProfile.gmail || 'Name, university, and email'}
+              description="Profile details, password, and sign out"
               isLast
               onPress={openAccount}
             />
@@ -1048,6 +1269,48 @@ export default function SettingsScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* --- Sign Out Confirmation --- */}
+      <Modal
+        visible={showSignOutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSignOutModal(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowSignOutModal(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <ThemedText type="caption" color="muted">
+              SIGN OUT
+            </ThemedText>
+            <ThemedText type="title">Are you sure you want to sign out?</ThemedText>
+            <ThemedText type="body" color="muted" style={styles.confirmDescription}>
+              You&apos;ll need your email and password to sign back in to {userProfile.gmail}.
+            </ThemedText>
+
+            <View style={styles.modalActions}>
+              <Pressable
+                style={({ pressed }) => [styles.signOutConfirmBtn, pressed && styles.saveBtnPressed]}
+                onPress={confirmSignOut}
+                accessibilityRole="button"
+              >
+                <ThemedText type="label" style={{ color: Colors.white }}>
+                  Sign out
+                </ThemedText>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.cancelBtn, pressed && styles.rowPressed]}
+                onPress={() => setShowSignOutModal(false)}
+                accessibilityRole="button"
+              >
+                <ThemedText type="label" color="muted">
+                  Stay signed in
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -1092,6 +1355,22 @@ const styles = StyleSheet.create({
   },
   profileCardPressed: {
     opacity: 0.85,
+  },
+  profileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   initials: {
     color: Colors.primary,
@@ -1185,7 +1464,22 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   errorText: {
-    color: '#C0392B',
+    color: ERROR_COLOR,
+  },
+  inputError: {
+    borderColor: ERROR_COLOR,
+  },
+  emailFeedback: {
+    gap: Spacing.xs,
+  },
+  suggestionBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  suggestionText: {
+    color: Colors.primary,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   preferenceActions: {
     gap: Spacing.sm,
@@ -1308,31 +1602,37 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.ink,
   },
-  accountActions: {
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
-  },
-  primaryActionBtn: {
-    backgroundColor: Colors.tint,
-    borderRadius: Radius.md,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: Spacing.sm,
-  },
   secondaryActionBtn: {
     paddingVertical: 10,
     alignItems: 'center',
     borderRadius: Radius.md,
   },
+  signOutSection: {
+    gap: Spacing.sm,
+    marginTop: Spacing.xl,
+    paddingTop: Spacing.xl,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
   signOutBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.sm,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: ERROR_COLOR,
+    backgroundColor: Colors.white,
     paddingVertical: 14,
     alignItems: 'center',
   },
   signOutText: {
-    color: '#C0392B',
+    color: ERROR_COLOR,
+  },
+  signOutConfirmBtn: {
+    backgroundColor: ERROR_COLOR,
+    borderRadius: Radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
   },
   toastContainer: {
     ...StyleSheet.absoluteFill,

@@ -88,6 +88,97 @@ const DEFAULT_STATE: CourseFlowState = {
   accounts: [DEFAULT_PROF_ACCOUNT],
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const DOMAIN_TYPOS: Record<string, string> = {
+  'gmail.co': 'gmail.com',
+  'gmial.com': 'gmail.com',
+  'gmai.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmail.cm': 'gmail.com',
+  'gmail.om': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahooo.com': 'yahoo.com',
+  'hotmial.com': 'hotmail.com',
+  'hotmal.com': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'outloo.com': 'outlook.com',
+  'iclod.com': 'icloud.com',
+  'utdalas.edu': 'utdallas.edu',
+};
+
+const TLD_TYPOS: Record<string, string> = {
+  con: 'com',
+  cmo: 'com',
+  ocm: 'com',
+  comm: 'com',
+  vom: 'com',
+  xom: 'com',
+  cpm: 'com',
+  edi: 'edu',
+  eud: 'edu',
+  ed: 'edu',
+  ogr: 'org',
+  orh: 'org',
+  nte: 'net',
+  ner: 'net',
+};
+
+export interface EmailCheck {
+  error: string | null;
+  suggestion: string | null;
+}
+
+export function checkEmail(raw: string): EmailCheck {
+  const email = raw.trim();
+  if (!email) {
+    return { error: 'Enter your email address.', suggestion: null };
+  }
+  if (!EMAIL_PATTERN.test(email) || email.includes('..')) {
+    return {
+      error: 'Enter a full email address, like name@utdallas.edu.',
+      suggestion: null,
+    };
+  }
+
+  const at = email.lastIndexOf('@');
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1).toLowerCase();
+  const tld = domain.split('.').pop() ?? '';
+
+  if (tld.length < 2 || !/^[a-z]+$/.test(tld)) {
+    return {
+      error: 'Check the ending of your email address, like .com or .edu.',
+      suggestion: null,
+    };
+  }
+
+  const fixedDomain =
+    DOMAIN_TYPOS[domain] ??
+    (TLD_TYPOS[tld] ? `${domain.slice(0, -tld.length)}${TLD_TYPOS[tld]}` : null);
+  if (fixedDomain) {
+    const fixed = DOMAIN_TYPOS[fixedDomain] ?? fixedDomain;
+    return { error: `"${domain}" looks like a typo.`, suggestion: `${local}@${fixed}` };
+  }
+
+  return { error: null, suggestion: null };
+}
+
+export const PASSWORD_RULES: readonly { label: string; test: (password: string) => boolean }[] = [
+  { label: 'At least 8 characters', test: (password) => password.length >= 8 },
+  { label: 'At least one letter', test: (password) => /[A-Za-z]/.test(password) },
+  { label: 'At least one number', test: (password) => /\d/.test(password) },
+];
+
+export function isStrongPassword(password: string): boolean {
+  return PASSWORD_RULES.every((rule) => rule.test(password));
+}
+
+function sameEmail(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'CF';
@@ -325,9 +416,7 @@ export const db = {
     };
 
     const updatedAccounts = currentState.accounts.map((acc) =>
-      acc.gmail.toLowerCase() === currentState.userProfile.gmail.toLowerCase()
-        ? updatedProfile
-        : acc
+      sameEmail(acc.gmail, currentState.userProfile.gmail) ? updatedProfile : acc
     );
 
     saveState({
@@ -337,11 +426,38 @@ export const db = {
     });
   },
 
+  accountExists: (gmail: string): boolean =>
+    currentState.accounts.some((acc) => sameEmail(acc.gmail, gmail)),
+
+  changePassword: (currentPassword: string, newPassword: string): boolean => {
+    if (currentState.userProfile.password !== currentPassword) {
+      return false;
+    }
+    db.updateUserProfile({ password: newPassword });
+    return true;
+  },
+
+  resetPassword: (gmail: string, newPassword: string): boolean => {
+    if (!db.accountExists(gmail)) {
+      return false;
+    }
+
+    const isCurrentUser = sameEmail(currentState.userProfile.gmail, gmail);
+    saveState({
+      ...currentState,
+      userProfile: isCurrentUser
+        ? { ...currentState.userProfile, password: newPassword }
+        : currentState.userProfile,
+      accounts: currentState.accounts.map((acc) =>
+        sameEmail(acc.gmail, gmail) ? { ...acc, password: newPassword } : acc
+      ),
+    });
+    return true;
+  },
+
   signIn: (gmail: string, password?: string): boolean => {
-    const normalizedEmail = gmail.trim().toLowerCase();
     const matchedAccount = currentState.accounts.find(
-      (acc) =>
-        acc.gmail.toLowerCase() === normalizedEmail && acc.password === password
+      (acc) => sameEmail(acc.gmail, gmail) && acc.password === password
     );
 
     if (!matchedAccount) {
@@ -363,7 +479,11 @@ export const db = {
     university: string;
     gmail: string;
     password?: string;
-  }) => {
+  }): boolean => {
+    if (db.accountExists(params.gmail)) {
+      return false;
+    }
+
     const newAccount: UserProfile = {
       name: params.name.trim() || 'Educator',
       university: params.university.trim() || 'UT Dallas',
@@ -372,15 +492,12 @@ export const db = {
       isSignedIn: true,
     };
 
-    const filteredAccounts = currentState.accounts.filter(
-      (acc) => acc.gmail.toLowerCase() !== newAccount.gmail.toLowerCase()
-    );
-
     saveState({
       ...currentState,
       userProfile: newAccount,
-      accounts: [...filteredAccounts, newAccount],
+      accounts: [...currentState.accounts, newAccount],
     });
+    return true;
   },
 
   signOut: () => {
@@ -430,6 +547,9 @@ export function useCourseFlowDB() {
     setNotificationPrefs: db.setNotificationPrefs,
     markNotificationsRead: db.markNotificationsRead,
     updateUserProfile: db.updateUserProfile,
+    accountExists: db.accountExists,
+    changePassword: db.changePassword,
+    resetPassword: db.resetPassword,
     signIn: db.signIn,
     createAccount: db.createAccount,
     signOut: db.signOut,
