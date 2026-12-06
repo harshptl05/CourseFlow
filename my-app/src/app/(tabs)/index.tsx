@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -29,6 +30,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { isResourceSaved, saveResource, removeResource, courseCounts } = useSaved();
   const totalReads = ARTICLES.length;
+  const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
 
   const openTopic = (topic: string) => {
     router.push({ pathname: '/search', params: { topic } });
@@ -49,9 +51,8 @@ export default function HomeScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
-        <ThemedText type="display">{'Your feed,\ncurated for the courses you teach.'}</ThemedText>
-
-        <Pressable
+      <ThemedText type="display">{'Your feed,\ncurated for the courses you teach.'}</ThemedText>
+      <Pressable
           style={({ pressed }) => [styles.digest, pressed && styles.digestPressed]}
           accessibilityRole="button"
           accessibilityLabel="Search materials or courses"
@@ -125,9 +126,35 @@ export default function HomeScreen() {
             </ThemedText>
           </Pressable>
         </View>
+<ThemedText type="caption" color="muted">
+  Filter by course
+</ThemedText>
+<ScrollView
+  horizontal
+  showsHorizontalScrollIndicator={false}
+  contentContainerStyle={styles.sourcesRow}>
+  <Pressable
+    style={[
+      styles.sourceTag,
+      selectedCourse === null && styles.selectedCourseTag, ]}
+      onPress={() => setSelectedCourse(null)}>
+      <ThemedText type="label">All courses</ThemedText>
+      </Pressable>
+      {COURSE_TOPICS.map((course) => (
+        <Pressable
+        key={course.code}
+        style={[
+          styles.sourceTag,
+          selectedCourse === course.code && styles.selectedCourseTag, ]}
+        onPress={() => setSelectedCourse(course.code)}>
+        <ThemedText type="label">{course.code}</ThemedText>
+        </Pressable>
+        ))}
+      </ScrollView>
 
         <View style={styles.feedList}>
-          {COURSE_TOPICS.map((course) => {
+        {COURSE_TOPICS.filter(
+          (course) => selectedCourse === null || course.code === selectedCourse ).map((course) => {
             const [latest] = getArticlesForCourse(course.code);
             if (!latest) {
               return null;
@@ -215,6 +242,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: Radius.sm,
     backgroundColor: Colors.tint,
+  },
+  selectedCourseTag: {
+  backgroundColor: Colors.white,
+  borderWidth: 1,
+  borderColor: Colors.primary,
   },
   section: {
     gap: Spacing.md,
