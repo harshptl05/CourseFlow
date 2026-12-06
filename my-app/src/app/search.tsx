@@ -55,8 +55,9 @@ export default function SearchScreen() {
     courseCounts,
   } = useSaved();
   const [selectedTopic, setSelectedTopic] = useState<string | null>(topic ?? null);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'research'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'research' | 'news' | 'interview'>('all');
   const [selectedPublisher, setSelectedPublisher] = useState<string | null>(null);
+  const [selectedCourseFilter, setSelectedCourseFilter] = useState<string | null>(null);
   const [selectedResourceType, setSelectedResourceType] = useState<string | null>(null);
   const [articleToAdd, setArticleToAdd] = useState<Article | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,11 +68,11 @@ export default function SearchScreen() {
     ? courses.find((course) => course.id === selectedTopic)
     : undefined;
   const selectedCourseCode = activeCourse?.code ?? customCourse?.id;
-  const topicArticles = selectedCourseCode ? getArticlesForCourse(selectedCourseCode) : [];
+  const topicArticles = selectedCourseCode ? getArticlesForCourse(selectedCourseCode, true) : [];
   const visibleArticles =
-    activeFilter === 'research'
-      ? topicArticles.filter((article) => article.kind === 'research')
-      : topicArticles;
+    activeFilter === 'all'
+    ? topicArticles
+    : topicArticles.filter((article) => article.kind === activeFilter);
   const customCourseResources = customCourse
     ? savedResources.filter(
         (resource) => courseAssignments[resource.id] === customCourse.id,
@@ -123,11 +124,17 @@ export default function SearchScreen() {
         .map((result) => result.course)
     : [];
     const allArticles = COURSE_TOPICS.flatMap((course) =>
-  getArticlesForCourse(course.code));
+  getArticlesForCourse(course.code, selectedCourseFilter !== null));
 const filteredArticles = allArticles.filter((article) =>
-  (!selectedPublisher || article.source.includes(selectedPublisher)) &&
+  (!selectedCourseFilter || article.courseCode === selectedCourseFilter) &&
+(!selectedPublisher || article.source.split('·')[0].trim() === selectedPublisher) &&
   (!selectedResourceType || article.kind === selectedResourceType));
-const matchingArticles = normalizedQuery
+
+const reportingArticles = selectedPublisher || selectedResourceType || selectedCourseFilter
+  ? filteredArticles
+  : COURSE_TOPICS.flatMap((course) =>
+      getArticlesForCourse(course.code).slice(0, 1) );
+  const matchingArticles = normalizedQuery
   ? filteredArticles.filter((article) =>
 [article.title, article.summary, article.source]
   .some((field) => field.toLowerCase().includes(normalizedQuery))    )
@@ -217,7 +224,6 @@ const handleBack = () => {
               Search · {selectedTopic}   ×
             </ThemedText>
           </TouchableOpacity>
-
           {/* Filter Tabs */}
           {!customCourse ? (
             <View style={styles.filterRow}>
@@ -230,7 +236,7 @@ const handleBack = () => {
                 onPress={() => setActiveFilter('all')}
               >
                 <ThemedText type="label" style={{ color: Colors.primary }}>
-                  All material
+                  All resources
                 </ThemedText>
               </TouchableOpacity>
 
@@ -243,7 +249,33 @@ const handleBack = () => {
                 onPress={() => setActiveFilter('research')}
               >
                 <ThemedText type="label" style={{ color: Colors.primary }}>
-                  Research only
+                  Research Papers
+                </ThemedText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.filterTab,
+                  activeFilter === 'news' && styles.filterTabActive,
+                ]}
+                activeOpacity={0.8}
+                onPress={() => setActiveFilter('news')}
+              >
+                <ThemedText type="label" style={{ color: Colors.primary }}>
+                  News
+                </ThemedText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.filterTab,
+                  activeFilter === 'interview' && styles.filterTabActive,
+                ]}
+                activeOpacity={0.8}
+                onPress={() => setActiveFilter('interview')}
+              >
+                <ThemedText type="label" style={{ color: Colors.primary }}>
+                  Interviews
                 </ThemedText>
               </TouchableOpacity>
             </View>
@@ -328,7 +360,7 @@ const handleBack = () => {
             <ThemedText type="body" color="muted">
               {customCourse
                 ? 'No materials have been added to this course yet.'
-                : 'No research papers filed under this topic yet.'}
+                : 'No resources match the selected filter.'}
             </ThemedText>
           ) : null}
         </ScrollView>
@@ -363,6 +395,76 @@ const handleBack = () => {
               accessibilityLabel="Search materials or courses"
               returnKeyType="search"
             />
+          </View>
+          {/* --- Featured Publishers --- */}
+          <View style={styles.section}>
+          <ThemedText type="title">Courses</ThemedText>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {COURSE_TOPICS.map((course) => (
+              <TouchableOpacity
+                key={course.code}
+                style={[ styles.pubTextBtn,
+                { flex: 0, flexBasis: 'auto', flexShrink: 0, paddingHorizontal: 16, marginRight: 8 },
+                  selectedCourseFilter === course.code && {
+                    backgroundColor: Colors.tint, }, ]}
+                onPress={() =>
+                  setSelectedCourseFilter(
+                    selectedCourseFilter === course.code ? null : course.code )}>
+                <ThemedText type="label" style={{ color: Colors.primary }}>
+                  {course.code}
+                </ThemedText> 
+                </TouchableOpacity> 
+              ))}
+          </ScrollView>
+          <ThemedText type="title">Publishers</ThemedText>
+          <View style={styles.publisherGrid}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {Array.from(new Set(allArticles.map((article) =>
+                  article.source.split('·')[0].trim()
+                ))).map((publisher) => (
+                  <TouchableOpacity key={publisher} style={[
+                  styles.pubTextBtn, { flex: 0, flexBasis: 'auto', flexShrink: 0, paddingHorizontal: 16, marginRight: 8 },
+                      selectedPublisher === publisher && { backgroundColor: Colors.tint },]}
+                    onPress={() => setSelectedPublisher(
+                      selectedPublisher === publisher ? null : publisher )}>
+                    <ThemedText type="label" style={{ color: Colors.primary }}>
+                      {publisher}
+                    </ThemedText>
+                  </TouchableOpacity> ))}
+              </ScrollView>
+              <ThemedText type="title">Resource types</ThemedText>
+              <View style={styles.pubRow}>
+              <TouchableOpacity style={[
+                styles.pubPillBtn,
+                selectedResourceType === 'news' && { backgroundColor: Colors.tint },]}
+                onPress={() => setSelectedResourceType(
+                selectedResourceType === 'news' ? null : 'news')
+                }>                  
+                <ThemedText type="label" style={{ color: Colors.primary }}>
+                    News
+                  </ThemedText>
+                </TouchableOpacity>
+                <TouchableOpacity style={[ styles.pubPillBtn,
+                  selectedResourceType === 'research' && { backgroundColor: Colors.tint },]}
+                onPress={() => setSelectedResourceType(
+                  selectedResourceType === 'research' ? null : 'research')
+                  }>
+                      <ThemedText type="label" style={{ color: Colors.primary }}>
+                    Research Papers
+                  </ThemedText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.pubPillBtn,
+                    selectedResourceType === 'interview' && { backgroundColor: Colors.tint }, ]}
+                  onPress={() => setSelectedResourceType(
+                    selectedResourceType === 'interview' ? null : 'interview' )}>
+                  <ThemedText type="label" style={{ color: Colors.primary }}>
+                    Interviews
+                  </ThemedText>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
 
           {normalizedQuery ? (
@@ -467,59 +569,17 @@ const handleBack = () => {
             </ScrollView>
           </View>
 
-          {/* --- Featured Publishers --- */}
-          <View style={styles.section}>
-            <ThemedText type="title">Publishers</ThemedText>
-
-            <View style={styles.publisherGrid}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {Array.from(new Set(allArticles.map((article) =>
-                  article.source.split('·')[0].trim()
-                ))).map((publisher) => (
-                  <TouchableOpacity key={publisher} style={[
-                  styles.pubTextBtn, { flex: 0, flexBasis: 'auto', flexShrink: 0, paddingHorizontal: 16, marginRight: 8 },
-                      selectedPublisher === publisher && { backgroundColor: Colors.tint },]}
-                    onPress={() => setSelectedPublisher(
-                      selectedPublisher === publisher ? null : publisher )}>
-                    <ThemedText type="label" style={{ color: Colors.primary }}>
-                      {publisher}
-                    </ThemedText>
-                  </TouchableOpacity> ))}
-              </ScrollView>
-              <ThemedText type="title">Resource types</ThemedText>
-              <View style={styles.pubRow}>
-              <TouchableOpacity style={[
-                styles.pubPillBtn,
-                selectedResourceType === 'news' && { backgroundColor: Colors.tint },]}
-                onPress={() => setSelectedResourceType(
-                selectedResourceType === 'news' ? null : 'news')
-                }>                  
-                <ThemedText type="label" style={{ color: Colors.primary }}>
-                    News
-                  </ThemedText>
-                </TouchableOpacity>
-                <TouchableOpacity style={[ styles.pubPillBtn,
-                  selectedResourceType === 'research' && { backgroundColor: Colors.tint },]}
-                onPress={() => setSelectedResourceType(
-                  selectedResourceType === 'research' ? null : 'research')
-                  }>
-                      <ThemedText type="label" style={{ color: Colors.primary }}>
-                    Research
-                  </ThemedText>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-
           {/* --- Latest Reporting --- */}
           <View style={styles.section}>
-            <ThemedText type="title">Latest reporting</ThemedText>
+          <ThemedText type="title">
+            {selectedPublisher || selectedResourceType || selectedCourseFilter
+              ? 'Filtered resources'
+              : 'Latest reporting'} 
+              </ThemedText>
             <View style={styles.reportingList}>
-              {COURSE_TOPICS.map((course) => {
-            const [latest] = getArticlesForCourse(course.code).filter(
-              (article) => filteredArticles.some((item) => item.id === article.id));
-              if (!latest) {
-                  return null; }
+              {reportingArticles.length === 0 && (
+              <ThemedText>No resources match the selected filters.</ThemedText> )}
+          {reportingArticles.map((latest) => {
                 return (
                   <ArticleCard
                     key={latest.id}

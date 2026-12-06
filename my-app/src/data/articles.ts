@@ -1,5 +1,4 @@
-export type ArticleKind = 'news' | 'research';
-
+export type ArticleKind = 'news' | 'research' | 'interview';
 export type Article = {
   id: string;
   title: string;
@@ -11,6 +10,7 @@ export type Article = {
   dateInfo: string;
   readTime: string;
   courseCode: string;
+  relevance?: 'core' | 'applied';
 };
 
 export type CourseTopic = {
@@ -63,6 +63,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Oct 31, 2026',
     readTime: '6 min read',
     courseCode: 'CS 4375',
+    relevance: 'applied',
   },
   {
     id: 'bioengineer-egfr-random-forest',
@@ -75,18 +76,20 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Oct 23, 2026',
     readTime: '4 min read',
     courseCode: 'CS 4375',
+    relevance: 'applied',
   },
   {
     id: 'etcio-mercedes-software-defined-vehicle',
     title: 'Mercedes-Benz’s AI and Software-Defined Vehicle Shift',
     source: 'ETCIO · INTERVIEW',
-    kind: 'news',
+    kind: 'interview',
     summary:
       'Umang Dharmik of Mercedes-Benz R&D India describes moving from long sequential development cycles to continuous software releases, and how AI-assisted code generation, testing, and documentation change what engineers are accountable for.',
     url: 'https://cio.economictimes.indiatimes.com/news/artificial-intelligence/mercedes-benzs-ai-and-software-defined-vehicle-shift-umang-dharmik-on-the-future-of-automotive-innovation/134577358',
     dateInfo: 'Sep 30, 2026',
     readTime: '9 min read',
     courseCode: 'CS 3354',
+    relevance: 'applied',
   },
   {
     id: 'bioengineer-phynetpy-infrastructure',
@@ -99,6 +102,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Aug 12, 2025',
     readTime: '5 min read',
     courseCode: 'CS 3354',
+    relevance: 'applied',
   },
   {
     id: 'forbes-cleveland-clinic-analytics',
@@ -111,6 +115,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Oct 6, 2024',
     readTime: '7 min read',
     courseCode: 'STAT 3355',
+    relevance: 'applied',
   },
   {
     id: 'techxplore-synaps-i-xray',
@@ -123,6 +128,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Nov 2026',
     readTime: '5 min read',
     courseCode: 'STAT 3355',
+    relevance: 'applied',
   },
   {
     id: 'tidy-data',
@@ -135,6 +141,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Sep 12, 2014',
     readTime: '23 min read',
     courseCode: 'STAT 3355',
+    relevance: 'core',
   },
   {
     id: 'conformal-prediction',
@@ -148,6 +155,7 @@ export const ARTICLES: Article[] = [
     dateInfo: 'Jul 15, 2021',
     readTime: '40 min read',
     courseCode: 'CS 4375',
+        relevance: 'core',
   },
 ];
 
@@ -165,6 +173,17 @@ export function findCourseByTopic(topic: string) {
   );
 }
 
-export function getArticlesForCourse(courseCode: string) {
-  return ARTICLES.filter((article) => article.courseCode === courseCode);
+export function getArticlesForCourse(
+  courseCode: string,
+  rankByRelevance = false,) {
+  const articles = ARTICLES.filter(
+    (article) => article.courseCode === courseCode );
+  if (rankByRelevance) {
+    articles.sort(
+      (a, b) =>
+        Number(b.relevance === 'core') -
+        Number(a.relevance === 'core')
+    );
+  }
+  return articles;
 }
