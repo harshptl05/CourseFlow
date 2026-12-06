@@ -5,6 +5,7 @@ export interface ContentInterest {
   id: string;
   name: string;
   enabled: boolean;
+  custom?: boolean;
 }
 
 export interface UserProfile {
@@ -28,6 +29,7 @@ export interface CourseFlowState {
   courses: StoredCourse[];
   dailyBriefEnabled: boolean;
   dailyBriefTime: string;
+  notificationsEnabled: boolean;
   userProfile: UserProfile;
   accounts: UserProfile[];
 }
@@ -53,6 +55,7 @@ const DEFAULT_STATE: CourseFlowState = {
   courses: [],
   dailyBriefEnabled: false,
   dailyBriefTime: '7:00 AM',
+  notificationsEnabled: false,
   userProfile: {
     ...DEFAULT_PROF_ACCOUNT,
     isSignedIn: false,
@@ -118,6 +121,10 @@ export const db = {
       item.id === id ? { ...item, enabled: !item.enabled } : item
     );
     saveState({ ...currentState, interests: updated });
+  },
+
+  setInterests: (interests: ContentInterest[]) => {
+    saveState({ ...currentState, interests });
   },
 
   toggleSavedResource: (resourceId: string) => {
@@ -239,6 +246,18 @@ export const db = {
     });
   },
 
+  setDailyBrief: (enabled: boolean, time: string) => {
+    saveState({
+      ...currentState,
+      dailyBriefEnabled: enabled,
+      dailyBriefTime: time,
+    });
+  },
+
+  setNotificationsEnabled: (enabled: boolean) => {
+    saveState({ ...currentState, notificationsEnabled: enabled });
+  },
+
   updateUserProfile: (updates: Partial<UserProfile>) => {
     const updatedProfile: UserProfile = {
       ...currentState.userProfile,
@@ -334,8 +353,10 @@ export function useCourseFlowDB() {
     courses: state.courses,
     dailyBriefEnabled: state.dailyBriefEnabled,
     dailyBriefTime: state.dailyBriefTime,
+    notificationsEnabled: state.notificationsEnabled,
     userProfile: state.userProfile,
     toggleInterest: db.toggleInterest,
+    setInterests: db.setInterests,
     toggleSavedResource: db.toggleSavedResource,
     saveArticle: db.saveArticle,
     unsaveArticle: db.unsaveArticle,
@@ -345,6 +366,8 @@ export function useCourseFlowDB() {
     deleteCourse: db.deleteCourse,
     toggleDailyBrief: db.toggleDailyBrief,
     setDailyBriefTime: db.setDailyBriefTime,
+    setDailyBrief: db.setDailyBrief,
+    setNotificationsEnabled: db.setNotificationsEnabled,
     updateUserProfile: db.updateUserProfile,
     signIn: db.signIn,
     createAccount: db.createAccount,

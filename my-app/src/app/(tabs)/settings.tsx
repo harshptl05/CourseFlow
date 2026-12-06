@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   NativeScrollEvent,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  Switch,
   TextInput,
   TouchableOpacity,
   View,
@@ -16,9 +17,10 @@ import { Feather } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
-import { getInitials, useCourseFlowDB } from '@/db/store';
+import { type ContentInterest, getInitials, useCourseFlowDB } from '@/db/store';
 
 const ITEM_HEIGHT = 44;
+const MAX_INTEREST_LENGTH = 40;
 
 const TIME_SLOTS = [
   '5:00 AM', '5:30 AM',
@@ -41,45 +43,212 @@ const TIME_SLOTS = [
   '10:00 PM',
 ];
 
+type SettingsView = 'main' | 'interests' | 'dailyBrief' | 'notifications' | 'account';
+type PreferenceView = 'interests' | 'dailyBrief' | 'notifications';
+type FeatherIconName = ComponentProps<typeof Feather>['name'];
+
+const PREFERENCE_TITLES: Record<PreferenceView, string> = {
+  notifications: 'Notifications',
+  dailyBrief: 'Daily Brief',
+  interests: 'Content interests',
+};
+
+function summarizeInterests(interests: ContentInterest[]) {
+  const enabled = interests.filter((item) => item.enabled).map((item) => item.name);
+  if (enabled.length === 0) return 'No topics selected';
+  if (enabled.length <= 2) return enabled.join(', ');
+  return `${enabled.slice(0, 2).join(', ')} +${enabled.length - 2} more`;
+}
+
+function sameInterests(a: ContentInterest[], b: ContentInterest[]) {
+  return (
+    a.length === b.length &&
+    a.every(
+      (item, index) =>
+        item.id === b[index].id &&
+        item.name === b[index].name &&
+        item.enabled === b[index].enabled,
+    )
+  );
+}
+
+function SettingsSwitch({
+  value,
+  onValueChange,
+  label,
+}: {
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  label: string;
+}) {
+  return (
+    <Switch
+      value={value}
+      onValueChange={onValueChange}
+      trackColor={{ false: Colors.border, true: Colors.primary }}
+      thumbColor={Colors.white}
+      ios_backgroundColor={Colors.border}
+      accessibilityLabel={label}
+      // react-native-web ignores thumbColor while the switch is on
+      {...({ activeThumbColor: Colors.white } as object)}
+    />
+  );
+}
+
+function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <View style={styles.subHeader}>
+      <Pressable
+        onPress={onBack}
+        hitSlop={8}
+        style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Back to settings">
+        <Feather name="chevron-left" size={22} color={Colors.primary} />
+        <ThemedText type="label" style={{ color: Colors.primary }}>
+          Settings
+        </ThemedText>
+      </Pressable>
+      <ThemedText type="title" style={styles.subHeaderTitle}>
+        {title}
+      </ThemedText>
+    </View>
+  );
+}
+
+function SettingsRow({
+  icon,
+  label,
+  description,
+  value,
+  trailingIcon = 'chevron-right',
+  isLast,
+  onPress,
+}: {
+  icon: FeatherIconName;
+  label: string;
+  description: string;
+  value?: string;
+  trailingIcon?: FeatherIconName;
+  isLast?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !isLast && styles.rowDivider,
+        pressed && styles.rowPressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+      accessibilityHint={description}>
+      <View style={styles.rowIcon}>
+        <Feather name={icon} size={18} color={Colors.primary} />
+      </View>
+      <View style={styles.rowText}>
+        <ThemedText type="label">{label}</ThemedText>
+        <ThemedText type="caption" color="muted" numberOfLines={1}>
+          {description}
+        </ThemedText>
+      </View>
+      {value ? (
+        <ThemedText type="caption" style={styles.rowValue} numberOfLines={1}>
+          {value}
+        </ThemedText>
+      ) : null}
+      <Feather name={trailingIcon} size={18} color={Colors.muted} />
+    </Pressable>
+  );
+}
+
+function PreferenceActions({
+  isDirty,
+  onSave,
+  onCancel,
+}: {
+  isDirty: boolean;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <View style={styles.preferenceActions}>
+      <ThemedText type="caption" color="muted">
+        {isDirty
+          ? 'You have unsaved changes. Tap Save preferences to apply them.'
+          : 'Changes apply when you tap Save preferences.'}
+      </ThemedText>
+      <Pressable
+        onPress={onSave}
+        disabled={!isDirty}
+        style={({ pressed }) => [
+          styles.saveBtn,
+          !isDirty && styles.saveBtnDisabled,
+          pressed && styles.saveBtnPressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !isDirty }}>
+        <ThemedText type="label" style={{ color: Colors.white }}>
+          Save preferences
+        </ThemedText>
+      </Pressable>
+      <Pressable
+        onPress={onCancel}
+        style={({ pressed }) => [styles.cancelBtn, pressed && styles.rowPressed]}
+        accessibilityRole="button">
+        <ThemedText type="label" color="muted">
+          Cancel
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const [activeView, setActiveView] = useState<
-    'main' | 'interests' | 'dailyBrief' | 'notifications' | 'account'
-  >('main');
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [activeView, setActiveView] = useState<SettingsView>('main');
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeScrollRef = useRef<ScrollViewInstance>(null);
 
   const {
     interests,
-    toggleInterest,
+    setInterests,
     dailyBriefEnabled,
     dailyBriefTime,
+    setDailyBrief,
+    notificationsEnabled,
+    setNotificationsEnabled,
     userProfile,
-    toggleDailyBrief,
-    setDailyBriefTime,
     updateUserProfile,
     signOut,
   } = useCourseFlowDB();
 
+  // Pending preference state; only written to the store on "Save preferences"
+  const [pendingNotifications, setPendingNotifications] = useState(notificationsEnabled);
+  const [pendingBriefEnabled, setPendingBriefEnabled] = useState(dailyBriefEnabled);
   const [pendingTime, setPendingTime] = useState<string>(dailyBriefTime);
+  const [pendingInterests, setPendingInterests] = useState<ContentInterest[]>(interests);
+  const [newInterest, setNewInterest] = useState('');
+  const [interestError, setInterestError] = useState<string | null>(null);
 
   // Account form local state
   const [nameInput, setNameInput] = useState(userProfile.name);
   const [universityInput, setUniversityInput] = useState(userProfile.university);
   const [gmailInput, setGmailInput] = useState(userProfile.gmail);
-  const [savedBanner, setSavedBanner] = useState(false);
 
   // Reset to the main Settings view whenever the Settings tab is pressed or re-entered
   useEffect(() => {
     const unsubscribeTabPress = (navigation as any).addListener('tabPress', () => {
-      setShowConfirmModal(false);
+      setShowDiscardModal(false);
       setActiveView('main');
     });
 
     const unsubscribeBlur = navigation.addListener('blur', () => {
-      setShowConfirmModal(false);
+      setShowDiscardModal(false);
       setActiveView('main');
     });
 
@@ -89,26 +258,114 @@ export default function SettingsScreen() {
     };
   }, [navigation]);
 
+  // contentOffset is ignored on web, so position the time wheel explicitly
+  useEffect(() => {
+    if (activeView !== 'dailyBrief') return;
+    const index = Math.max(0, TIME_SLOTS.indexOf(dailyBriefTime));
+    const frame = requestAnimationFrame(() => {
+      timeScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeView, dailyBriefTime]);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+    },
+    [],
+  );
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
+    toastTimer.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimer.current = null;
+    }, 3000);
+  };
+
+  const isDirty = (() => {
+    switch (activeView) {
+      case 'notifications':
+        return pendingNotifications !== notificationsEnabled;
+      case 'dailyBrief':
+        return pendingBriefEnabled !== dailyBriefEnabled || pendingTime !== dailyBriefTime;
+      case 'interests':
+        return !sameInterests(pendingInterests, interests);
+      default:
+        return false;
+    }
+  })();
+
+  const openNotifications = () => {
+    setPendingNotifications(notificationsEnabled);
+    setActiveView('notifications');
+  };
+
   const openDailyBrief = () => {
+    setPendingBriefEnabled(dailyBriefEnabled);
     setPendingTime(dailyBriefTime);
     setActiveView('dailyBrief');
+  };
+
+  const openInterests = () => {
+    setPendingInterests(interests);
+    setNewInterest('');
+    setInterestError(null);
+    setActiveView('interests');
   };
 
   const openAccount = () => {
     setNameInput(userProfile.name);
     setUniversityInput(userProfile.university);
     setGmailInput(userProfile.gmail);
-    setSavedBanner(false);
     setActiveView('account');
   };
 
-  const SETTINGS_LINKS = [
-    { label: 'Notifications', onPress: () => setActiveView('notifications') },
-    { label: 'Daily Brief preferences', onPress: openDailyBrief },
-    { label: 'Content interests', onPress: () => setActiveView('interests') },
-    { label: 'Manage courses', onPress: () => router.push('/courses') },
-    { label: 'Account', onPress: openAccount },
-  ];
+  const leavePreferences = () => {
+    setShowDiscardModal(false);
+    setActiveView('main');
+  };
+
+  const handleBack = () => {
+    if (isDirty) {
+      setShowDiscardModal(true);
+      return;
+    }
+    leavePreferences();
+  };
+
+  const saveNotifications = () => {
+    setNotificationsEnabled(pendingNotifications);
+    showToast(`Notifications turned ${pendingNotifications ? 'on' : 'off'}`);
+    leavePreferences();
+  };
+
+  const saveDailyBrief = () => {
+    setDailyBrief(pendingBriefEnabled, pendingTime);
+    showToast(
+      pendingBriefEnabled
+        ? `Daily Brief delivery time saved: ${pendingTime}`
+        : 'Daily Brief turned off',
+    );
+    leavePreferences();
+  };
+
+  const saveInterests = () => {
+    setInterests(pendingInterests);
+    showToast('Content interests saved');
+    leavePreferences();
+  };
+
+  const saveActivePreferences = () => {
+    if (activeView === 'notifications') saveNotifications();
+    else if (activeView === 'dailyBrief') saveDailyBrief();
+    else if (activeView === 'interests') saveInterests();
+  };
 
   const handleTimeScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = event.nativeEvent.contentOffset.y;
@@ -125,13 +382,41 @@ export default function SettingsScreen() {
     timeScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: true });
   };
 
-  const handleConfirmSave = () => {
-    setDailyBriefTime(pendingTime);
-    if (!dailyBriefEnabled) {
-      toggleDailyBrief();
+  const togglePendingInterest = (id: string, enabled: boolean) => {
+    setPendingInterests((current) =>
+      current.map((item) => (item.id === id ? { ...item, enabled } : item)),
+    );
+  };
+
+  const setAllPendingInterests = (enabled: boolean) => {
+    setPendingInterests((current) => current.map((item) => ({ ...item, enabled })));
+  };
+
+  const removePendingInterest = (id: string) => {
+    setPendingInterests((current) => current.filter((item) => item.id !== id));
+  };
+
+  const addPendingInterest = () => {
+    const name = newInterest.trim().replace(/\s+/g, ' ');
+    if (!name) {
+      setInterestError('Enter a topic name to add it.');
+      return;
     }
-    setShowConfirmModal(false);
-    setActiveView('main');
+    if (name.length > MAX_INTEREST_LENGTH) {
+      setInterestError(`Keep topic names under ${MAX_INTEREST_LENGTH} characters.`);
+      return;
+    }
+    if (pendingInterests.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+      setInterestError(`"${name}" is already in your interests.`);
+      return;
+    }
+
+    setPendingInterests((current) => [
+      ...current,
+      { id: `custom-${Date.now()}`, name, enabled: true, custom: true },
+    ]);
+    setNewInterest('');
+    setInterestError(null);
   };
 
   const handleSaveAccount = () => {
@@ -140,11 +425,8 @@ export default function SettingsScreen() {
       university: universityInput.trim(),
       gmail: gmailInput.trim(),
     });
-    setSavedBanner(true);
-    setTimeout(() => {
-      setSavedBanner(false);
-      setActiveView('main');
-    }, 600);
+    showToast('Account details saved');
+    setActiveView('main');
   };
 
   const handleSignOut = () => {
@@ -153,25 +435,15 @@ export default function SettingsScreen() {
     router.replace('/auth');
   };
 
+  let body: ReactNode;
+
   /* --- Account Subscreen --- */
   if (activeView === 'account') {
     const previewInitials = getInitials(nameInput || userProfile.name);
 
-    return (
-      <View style={styles.screen}>
-        {/* --- Sub-header --- */}
-        <View style={styles.subHeader}>
-          <TouchableOpacity
-            onPress={() => setActiveView('main')}
-            style={styles.backButton}
-            activeOpacity={0.7}
-          >
-            <Feather name="chevron-left" size={20} color={Colors.primary} />
-            <ThemedText type="label" style={styles.headerTitle}>
-              Account
-            </ThemedText>
-          </TouchableOpacity>
-        </View>
+    body = (
+      <>
+        <SubHeader title="Account" onBack={() => setActiveView('main')} />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -245,7 +517,7 @@ export default function SettingsScreen() {
               onPress={handleSaveAccount}
             >
               <ThemedText type="label" style={{ color: Colors.primary }}>
-                {savedBanner ? 'Saved ✓' : 'Save changes'}
+                Save changes
               </ThemedText>
             </TouchableOpacity>
 
@@ -260,55 +532,55 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </ScrollView>
-      </View>
+      </>
     );
-  }
-
-  /* --- Daily Brief Subscreen --- */
-  if (activeView === 'dailyBrief') {
+  } else if (activeView === 'dailyBrief') {
+    /* --- Daily Brief Subscreen --- */
     const initialIndex = Math.max(0, TIME_SLOTS.indexOf(pendingTime));
 
-    return (
-      <View style={styles.screen}>
-        {/* --- Sub-header --- */}
-        <View style={styles.subHeader}>
-          <TouchableOpacity
-            onPress={() => setActiveView('main')}
-            style={styles.backButton}
-            activeOpacity={0.7}
-          >
-            <Feather name="chevron-left" size={20} color={Colors.primary} />
-            <ThemedText type="label" style={styles.headerTitle}>
-              Daily Brief
-            </ThemedText>
-          </TouchableOpacity>
-        </View>
+    body = (
+      <>
+        <SubHeader title="Daily Brief" onBack={handleBack} />
 
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* --- Daily Brief Toggle Card --- */}
-          <View style={styles.interestCard}>
-            <ThemedText type="label">Daily Brief</ThemedText>
+          <ThemedText type="body" color="muted">
+            Get one digest of new reads for your courses each day, delivered at the time you
+            choose.
+          </ThemedText>
 
-            <TouchableOpacity
-              style={styles.toggleBtn}
-              activeOpacity={0.7}
-              onPress={toggleDailyBrief}
-            >
-              <ThemedText type="label" style={{ color: Colors.primary }}>
-                {dailyBriefEnabled ? 'On' : 'Off'}
-              </ThemedText>
-            </TouchableOpacity>
+          <View style={styles.card}>
+            <View style={styles.switchRow}>
+              <View style={styles.switchCopy}>
+                <ThemedText type="label">Send me a Daily Brief</ThemedText>
+                <ThemedText type="caption" color="muted">
+                  {pendingBriefEnabled ? `On · arrives at ${pendingTime}` : 'Off'}
+                </ThemedText>
+              </View>
+              <SettingsSwitch
+                value={pendingBriefEnabled}
+                onValueChange={setPendingBriefEnabled}
+                label="Daily Brief"
+              />
+            </View>
           </View>
 
           {/* --- Delivery Time Section --- */}
-          <View style={styles.deliverySection}>
-            <ThemedText type="title">Delivery time</ThemedText>
+          <View
+            style={[styles.deliverySection, !pendingBriefEnabled && styles.disabledSection]}
+            pointerEvents={pendingBriefEnabled ? 'auto' : 'none'}
+          >
+            <ThemedText type="label">Delivery time</ThemedText>
             <ThemedText type="display" style={styles.selectedTimeDisplay}>
               {pendingTime}
             </ThemedText>
+            {!pendingBriefEnabled ? (
+              <ThemedText type="caption" color="muted">
+                Turn on the Daily Brief to choose a delivery time.
+              </ThemedText>
+            ) : null}
 
             {/* --- Scrollable Time Wheel --- */}
             <View style={styles.wheelContainer}>
@@ -348,144 +620,125 @@ export default function SettingsScreen() {
                 })}
               </ScrollView>
             </View>
-
-            {/* --- Open Confirmation Popup Button --- */}
-            <TouchableOpacity
-              style={styles.primaryActionBtn}
-              activeOpacity={0.8}
-              onPress={() => setShowConfirmModal(true)}
-            >
-              <ThemedText type="label" style={{ color: Colors.primary }}>
-                Set delivery time
-              </ThemedText>
-            </TouchableOpacity>
           </View>
 
-          <ThemedText type="caption" color="muted" style={styles.prototypeNote}>
-            Preference controls are demonstrated in this prototype.
-          </ThemedText>
+          <PreferenceActions isDirty={isDirty} onSave={saveDailyBrief} onCancel={leavePreferences} />
         </ScrollView>
-
-        {/* --- Confirmation Popup Modal --- */}
-        <Modal
-          visible={showConfirmModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowConfirmModal(false)}
-        >
-          <Pressable
-            style={styles.modalBackdrop}
-            onPress={() => setShowConfirmModal(false)}
-          >
-            <Pressable style={styles.modalCard} onPress={() => {}}>
-              <ThemedText type="caption" color="muted">
-                CONFIRM DELIVERY TIME
-              </ThemedText>
-              <ThemedText type="display" style={styles.confirmTimeText}>
-                {pendingTime}
-              </ThemedText>
-              <ThemedText type="body" color="muted" style={styles.confirmDescription}>
-                Deliver your Daily Brief at {pendingTime} each day?
-              </ThemedText>
-
-              <View style={styles.modalActions}>
-                <TouchableOpacity
-                  style={styles.primaryActionBtn}
-                  activeOpacity={0.8}
-                  onPress={handleConfirmSave}
-                >
-                  <ThemedText type="label" style={{ color: Colors.primary }}>
-                    Confirm
-                  </ThemedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryActionBtn}
-                  activeOpacity={0.7}
-                  onPress={() => setShowConfirmModal(false)}
-                >
-                  <ThemedText type="label" color="muted">
-                    Cancel
-                  </ThemedText>
-                </TouchableOpacity>
-              </View>
-            </Pressable>
-          </Pressable>
-        </Modal>
-      </View>
+      </>
     );
-  }
+  } else if (activeView === 'interests') {
+    /* --- Content Interests Subscreen --- */
+    const allEnabled =
+      pendingInterests.length > 0 && pendingInterests.every((item) => item.enabled);
+    const enabledCount = pendingInterests.filter((item) => item.enabled).length;
 
-  /* --- Content Interests Subscreen --- */
-  if (activeView === 'interests') {
-    return (
-      <View style={styles.screen}>
-        {/* --- Sub-header --- */}
-        <View style={styles.subHeader}>
-          <TouchableOpacity
-            onPress={() => setActiveView('main')}
-            style={styles.backButton}
-            activeOpacity={0.7}
-          >
-            <Feather name="chevron-left" size={20} color={Colors.primary} />
-            <ThemedText type="label" style={styles.headerTitle}>
-              Content interests
-            </ThemedText>
-          </TouchableOpacity>
-        </View>
+    body = (
+      <>
+        <SubHeader title="Content interests" onBack={handleBack} />
 
-        {/* --- Content Interest Cards --- */}
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.interestList}>
-            {interests.map((item) => (
-              <View key={item.id} style={styles.interestCard}>
-                <ThemedText type="label">{item.name}</ThemedText>
+          <ThemedText type="body" color="muted">
+            Choose the topics CourseFlow uses to recommend readings. Turn a topic off to see
+            less of it, or add your own.
+          </ThemedText>
 
-                <TouchableOpacity
-                  style={[
-                    styles.toggleBtn,
-                    !item.enabled && styles.toggleBtnOff,
-                  ]}
-                  activeOpacity={0.7}
-                  onPress={() => toggleInterest(item.id)}
-                >
-                  <ThemedText
-                    type="label"
-                    color={item.enabled ? undefined : 'muted'}
-                    style={item.enabled ? { color: Colors.primary } : undefined}
-                  >
-                    {item.enabled ? 'On' : 'Off'}
+          <View style={styles.card}>
+            <View style={[styles.switchRow, styles.rowDivider]}>
+              <View style={styles.switchCopy}>
+                <ThemedText type="label">Select all</ThemedText>
+                <ThemedText type="caption" color="muted">
+                  {enabledCount} of {pendingInterests.length} topics on
+                </ThemedText>
+              </View>
+              <SettingsSwitch
+                value={allEnabled}
+                onValueChange={setAllPendingInterests}
+                label="Select all interests"
+              />
+            </View>
+
+            {pendingInterests.map((item, index) => (
+              <View
+                key={item.id}
+                style={[
+                  styles.switchRow,
+                  index < pendingInterests.length - 1 && styles.rowDivider,
+                ]}
+              >
+                <View style={styles.switchCopy}>
+                  <ThemedText type="label">{item.name}</ThemedText>
+                  <ThemedText type="caption" color="muted">
+                    {item.enabled ? 'Shown in your feed' : 'Hidden from your feed'}
                   </ThemedText>
-                </TouchableOpacity>
+                </View>
+                {item.custom ? (
+                  <Pressable
+                    onPress={() => removePendingInterest(item.id)}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.removeBtn, pressed && styles.rowPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${item.name}`}>
+                    <Feather name="trash-2" size={16} color={Colors.muted} />
+                  </Pressable>
+                ) : null}
+                <SettingsSwitch
+                  value={item.enabled}
+                  onValueChange={(enabled) => togglePendingInterest(item.id, enabled)}
+                  label={item.name}
+                />
               </View>
             ))}
           </View>
+
+          {/* --- Add Interest --- */}
+          <View style={styles.fieldGroup}>
+            <ThemedText type="label">Add an interest</ThemedText>
+            <View style={styles.addInterestRow}>
+              <TextInput
+                value={newInterest}
+                onChangeText={(text) => {
+                  setNewInterest(text);
+                  if (interestError) setInterestError(null);
+                }}
+                onSubmitEditing={addPendingInterest}
+                placeholder="e.g. Computer Vision"
+                placeholderTextColor={Colors.muted}
+                returnKeyType="done"
+                maxLength={MAX_INTEREST_LENGTH + 10}
+                style={[styles.textInput, styles.addInterestInput]}
+                accessibilityLabel="New interest name"
+              />
+              <Pressable
+                onPress={addPendingInterest}
+                style={({ pressed }) => [styles.addInterestBtn, pressed && styles.saveBtnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Add interest">
+                <Feather name="plus" size={16} color={Colors.white} />
+                <ThemedText type="label" style={{ color: Colors.white }}>
+                  Add
+                </ThemedText>
+              </Pressable>
+            </View>
+            {interestError ? (
+              <ThemedText type="caption" style={styles.errorText}>
+                {interestError}
+              </ThemedText>
+            ) : null}
+          </View>
+
+          <PreferenceActions isDirty={isDirty} onSave={saveInterests} onCancel={leavePreferences} />
         </ScrollView>
-      </View>
+      </>
     );
-  }
-
-
-  /* --- Notifications Subscreen --- */
-  if (activeView === 'notifications') {
-    return (
-      <View style={styles.screen}>
-        <View style={styles.subHeader}>
-          <TouchableOpacity
-            onPress={() => setActiveView('main')}
-            style={styles.backButton}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Back to settings">
-            <Feather name="chevron-left" size={20} color={Colors.primary} />
-            <ThemedText type="label" style={styles.headerTitle}>
-              Notifications
-            </ThemedText>
-          </TouchableOpacity>
-        </View>
+  } else if (activeView === 'notifications') {
+    /* --- Notifications Subscreen --- */
+    body = (
+      <>
+        <SubHeader title="Notifications" onBack={handleBack} />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -494,102 +747,202 @@ export default function SettingsScreen() {
             Choose whether CourseFlow can send you reading reminders and course updates.
           </ThemedText>
 
-          <View style={styles.interestCard}>
-            <View style={styles.notificationCopy}>
-              <ThemedText type="label">Allow notifications</ThemedText>
-              <ThemedText type="caption" color="muted">
-                Daily brief alerts and new course reads
-              </ThemedText>
+          <View style={styles.card}>
+            <View style={styles.switchRow}>
+              <View style={styles.switchCopy}>
+                <ThemedText type="label">Allow notifications</ThemedText>
+                <ThemedText type="caption" color="muted">
+                  Daily Brief alerts and new course reads
+                </ThemedText>
+              </View>
+              <SettingsSwitch
+                value={pendingNotifications}
+                onValueChange={setPendingNotifications}
+                label="Allow notifications"
+              />
             </View>
-
-            <TouchableOpacity
-              style={[styles.toggleBtn, !notificationsEnabled && styles.toggleBtnOff]}
-              onPress={() => setNotificationsEnabled(!notificationsEnabled)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={
-                notificationsEnabled ? 'Turn notifications off' : 'Turn notifications on'
-              }>
-              <ThemedText
-                type="label"
-                color={notificationsEnabled ? undefined : 'muted'}
-                style={notificationsEnabled ? { color: Colors.primary } : undefined}>
-                {notificationsEnabled ? 'On' : 'Off'}
-              </ThemedText>
-            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            style={styles.primaryActionBtn}
-            activeOpacity={0.8}
-            onPress={() => setActiveView('main')}>
-            <ThemedText type="label" style={{ color: Colors.primary }}>
-              Save preferences
-            </ThemedText>
-          </TouchableOpacity>
+          <PreferenceActions
+            isDirty={isDirty}
+            onSave={saveNotifications}
+            onCancel={leavePreferences}
+          />
         </ScrollView>
-      </View>
+      </>
+    );
+  } else {
+    /* --- Main Settings Screen --- */
+    const initials = getInitials(userProfile.name);
+    const workspaceSubtitle = userProfile.university
+      ? `${userProfile.university} · Your teaching workspace`
+      : 'Your teaching workspace';
+    const enabledInterestCount = interests.filter((item) => item.enabled).length;
+
+    body = (
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <ThemedText type="title">Settings</ThemedText>
+
+        {/* --- Profile Card --- */}
+        <Pressable
+          style={({ pressed }) => [styles.profileCard, pressed && styles.profileCardPressed]}
+          onPress={openAccount}
+          accessibilityRole="button"
+          accessibilityLabel="Edit account"
+        >
+          <ThemedText type="display" style={styles.initials}>
+            {initials}
+          </ThemedText>
+          <ThemedText type="title" style={styles.name}>
+            {userProfile.name}
+          </ThemedText>
+          <ThemedText type="caption" color="muted">
+            {workspaceSubtitle}
+          </ThemedText>
+          {userProfile.gmail ? (
+            <ThemedText type="caption" style={{ color: Colors.primary, marginTop: 2 }}>
+              {userProfile.gmail}
+            </ThemedText>
+          ) : null}
+        </Pressable>
+
+        {/* --- Preferences --- */}
+        <View style={styles.section}>
+          <ThemedText type="caption" color="muted" style={styles.sectionLabel}>
+            PREFERENCES
+          </ThemedText>
+          <View style={styles.card}>
+            <SettingsRow
+              icon="bell"
+              label="Notifications"
+              description="Reading reminders and course updates"
+              value={notificationsEnabled ? 'On' : 'Off'}
+              onPress={openNotifications}
+            />
+            <SettingsRow
+              icon="sunrise"
+              label="Daily Brief"
+              description="One daily digest of new reads"
+              value={dailyBriefEnabled ? `On · ${dailyBriefTime}` : 'Off'}
+              onPress={openDailyBrief}
+            />
+            <SettingsRow
+              icon="sliders"
+              label="Content interests"
+              description={summarizeInterests(interests)}
+              value={`${enabledInterestCount} of ${interests.length}`}
+              isLast
+              onPress={openInterests}
+            />
+          </View>
+        </View>
+
+        {/* --- Courses & Account --- */}
+        <View style={styles.section}>
+          <ThemedText type="caption" color="muted" style={styles.sectionLabel}>
+            COURSES & ACCOUNT
+          </ThemedText>
+          <View style={styles.card}>
+            <SettingsRow
+              icon="book-open"
+              label="Go to Courses"
+              description="Opens the Courses tab to add or remove folders"
+              trailingIcon="arrow-up-right"
+              onPress={() => router.push('/courses')}
+            />
+            <SettingsRow
+              icon="user"
+              label="Account"
+              description={userProfile.gmail || 'Name, university, and email'}
+              isLast
+              onPress={openAccount}
+            />
+          </View>
+        </View>
+
+        {/* --- Footer Tagline --- */}
+        <ThemedText type="caption" color="muted" style={styles.footerText}>
+          CourseFlow
+        </ThemedText>
+      </ScrollView>
     );
   }
 
-  /* --- Main Settings Screen --- */
-  const initials = getInitials(userProfile.name);
-  const workspaceSubtitle = userProfile.university
-    ? `${userProfile.university} · Your teaching workspace`
-    : 'Your teaching workspace';
+  const discardTitle =
+    activeView === 'notifications' || activeView === 'dailyBrief' || activeView === 'interests'
+      ? PREFERENCE_TITLES[activeView]
+      : 'Settings';
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <ThemedText type="title">Settings</ThemedText>
+    <View style={styles.screen}>
+      {body}
 
-      {/* --- Profile Card --- */}
-      <TouchableOpacity
-        style={styles.profileCard}
-        activeOpacity={0.85}
-        onPress={openAccount}
-      >
-        <ThemedText type="display" style={styles.initials}>
-          {initials}
-        </ThemedText>
-        <ThemedText type="title" style={styles.name}>
-          {userProfile.name}
-        </ThemedText>
-        <ThemedText type="caption" color="muted">
-          {workspaceSubtitle}
-        </ThemedText>
-        {userProfile.gmail ? (
-          <ThemedText type="caption" style={{ color: Colors.primary, marginTop: 2 }}>
-            {userProfile.gmail}
-          </ThemedText>
-        ) : null}
-      </TouchableOpacity>
-
-      {/* --- Settings Menu Links --- */}
-      <View style={styles.menuList}>
-        {SETTINGS_LINKS.map((item) => (
-          <TouchableOpacity
-            key={item.label}
-            style={styles.menuItem}
-            activeOpacity={0.7}
-            onPress={item.onPress}
-          >
-            <ThemedText type="label" style={{ color: Colors.primary }}>
-              {item.label}
+      {toastMessage ? (
+        <View pointerEvents="none" style={styles.toastContainer}>
+          <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <Feather name="check-circle" size={18} color={Colors.white} />
+            <ThemedText type="label" style={styles.toastText}>
+              {toastMessage}
             </ThemedText>
-            <Feather name="arrow-right" size={16} color={Colors.primary} />
-          </TouchableOpacity>
-        ))}
-      </View>
+          </View>
+        </View>
+      ) : null}
 
-      {/* --- Footer Tagline --- */}
-      <ThemedText type="caption" color="muted" style={styles.footerText}>
-        CourseFlow 
-      </ThemedText>
-    </ScrollView>
+      {/* --- Unsaved Changes Modal --- */}
+      <Modal
+        visible={showDiscardModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDiscardModal(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowDiscardModal(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <ThemedText type="caption" color="muted">
+              UNSAVED CHANGES
+            </ThemedText>
+            <ThemedText type="title">Save your changes?</ThemedText>
+            <ThemedText type="body" color="muted" style={styles.confirmDescription}>
+              You changed your {discardTitle} settings but haven&apos;t saved them yet.
+            </ThemedText>
+
+            <View style={styles.modalActions}>
+              <Pressable
+                style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
+                onPress={saveActivePreferences}
+                accessibilityRole="button"
+              >
+                <ThemedText type="label" style={{ color: Colors.white }}>
+                  Save preferences
+                </ThemedText>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.cancelBtn, pressed && styles.rowPressed]}
+                onPress={leavePreferences}
+                accessibilityRole="button"
+              >
+                <ThemedText type="label" style={styles.signOutText}>
+                  Discard changes
+                </ThemedText>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.secondaryActionBtn, pressed && styles.rowPressed]}
+                onPress={() => setShowDiscardModal(false)}
+                accessibilityRole="button"
+              >
+                <ThemedText type="label" color="muted">
+                  Keep editing
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
@@ -599,20 +952,25 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bg,
   },
   subHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: Layout.gutter,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    gap: Spacing.xs,
   },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    alignSelf: 'flex-start',
+    gap: 2,
+    minHeight: Layout.touchTarget,
+    paddingRight: Spacing.md,
+    marginLeft: -6,
+    borderRadius: Radius.sm,
   },
-  headerTitle: {
-    marginLeft: 4,
+  backButtonPressed: {
+    opacity: 0.6,
+  },
+  subHeaderTitle: {
+    marginBottom: Spacing.xs,
   },
   content: {
     paddingHorizontal: Layout.gutter,
@@ -626,6 +984,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.xs,
   },
+  profileCardPressed: {
+    opacity: 0.85,
+  },
   initials: {
     color: Colors.primary,
     marginBottom: Spacing.xs,
@@ -633,50 +994,123 @@ const styles = StyleSheet.create({
   name: {
     marginBottom: 2,
   },
-  menuList: {
-    alignItems: 'center',
-    gap: Spacing.xl + Spacing.sm,
-    marginVertical: Spacing.md,
+  section: {
+    gap: Spacing.sm,
   },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingVertical: Spacing.xs,
+  sectionLabel: {
+    letterSpacing: 0.6,
+    paddingHorizontal: Spacing.xs,
   },
-  footerText: {
-    marginTop: Spacing.sm,
-  },
-  interestList: {
-    gap: Spacing.lg,
-  },
-  interestCard: {
+  card: {
     backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.lg,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.md,
+    minHeight: 64,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
   },
-  toggleBtn: {
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  rowPressed: {
     backgroundColor: Colors.tint,
-    borderRadius: Radius.md,
-    paddingVertical: 10,
-    paddingHorizontal: 28,
+  },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.tint,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toggleBtnOff: {
-    backgroundColor: Colors.bg,
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  rowValue: {
+    color: Colors.primary,
+    maxWidth: '35%',
+  },
+  footerText: {
+    marginTop: Spacing.sm,
+    textAlign: 'center',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    minHeight: 64,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  switchCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  removeBtn: {
+    width: Layout.touchTarget,
+    height: Layout.touchTarget,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addInterestRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: Spacing.sm,
+  },
+  addInterestInput: {
+    flex: 1,
+  },
+  addInterestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
+  },
+  errorText: {
+    color: '#C0392B',
+  },
+  preferenceActions: {
+    gap: Spacing.sm,
+  },
+  saveBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  saveBtnDisabled: {
+    opacity: 0.4,
+  },
+  saveBtnPressed: {
+    opacity: 0.85,
+  },
+  cancelBtn: {
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.border,
+    paddingVertical: 14,
+    alignItems: 'center',
   },
   deliverySection: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
+  },
+  disabledSection: {
+    opacity: 0.4,
   },
   selectedTimeDisplay: {
-    marginTop: Spacing.xs,
+    color: Colors.primary,
   },
   wheelContainer: {
     height: ITEM_HEIGHT * 3,
@@ -738,6 +1172,7 @@ const styles = StyleSheet.create({
   secondaryActionBtn: {
     paddingVertical: 10,
     alignItems: 'center',
+    borderRadius: Radius.md,
   },
   signOutBtn: {
     borderRadius: Radius.md,
@@ -748,6 +1183,27 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     color: '#C0392B',
+  },
+  toastContainer: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    padding: Spacing.lg,
+  },
+  toast: {
+    maxWidth: '100%',
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.md,
+    backgroundColor: '#237547',
+  },
+  toastText: {
+    color: Colors.white,
+    flexShrink: 1,
   },
   modalBackdrop: {
     flex: 1,
@@ -764,23 +1220,11 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.sm,
   },
-  confirmTimeText: {
-    color: Colors.primary,
-    marginVertical: Spacing.xs,
-  },
   confirmDescription: {
     lineHeight: 22,
   },
   modalActions: {
     marginTop: Spacing.sm,
-    gap: Spacing.xs,
-  },
-  prototypeNote: {
-    marginTop: Spacing.md,
-  },
-  notificationCopy: {
-    flex: 1,
-    paddingRight: Spacing.md,
-    gap: 2,
+    gap: Spacing.sm,
   },
 });
