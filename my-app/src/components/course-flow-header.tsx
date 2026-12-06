@@ -3,7 +3,7 @@ import { useRouter, Link } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { UNREAD_NOTIFICATION_COUNT } from '@/app/notifications';
+import { countUnreadNotifications } from '@/app/notifications';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Spacing } from '@/constants/theme';
 import { getInitials, useCourseFlowDB } from '@/db/store';
@@ -22,9 +22,10 @@ function getFormattedDate(): string {
 export function CourseFlowHeader() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { userProfile } = useCourseFlowDB();
+  const { userProfile, notificationPrefs, readNotificationIds } = useCourseFlowDB();
 
   const initials = getInitials(userProfile.name);
+  const unreadCount = countUnreadNotifications(notificationPrefs, readNotificationIds);
   const dateLabel = getFormattedDate();
 
   return (
@@ -49,12 +50,10 @@ export function CourseFlowHeader() {
             style={styles.action}
             accessibilityRole="button"
             accessibilityLabel={
-              UNREAD_NOTIFICATION_COUNT > 0
-                ? `Notifications, ${UNREAD_NOTIFICATION_COUNT} unread`
-                : 'Notifications'
+              unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
             }>
             <Feather name="bell" size={20} color={Colors.ink} />
-            {UNREAD_NOTIFICATION_COUNT > 0 ? <View style={styles.badge} /> : null}
+            {unreadCount > 0 ? <View style={styles.badge} /> : null}
           </Pressable>
         </Link>
 

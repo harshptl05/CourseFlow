@@ -1,95 +1,162 @@
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { StandaloneTabBar } from '@/components/course-flow-tab-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
+import {
+  type NotificationCategory,
+  type NotificationPrefs,
+  useCourseFlowDB,
+} from '@/db/store';
 
-type NotificationKind = 'resource' | 'course' | 'reminder';
+type NotificationKind = 'resource' | 'course' | 'reminder' | 'brief';
 
 interface NotificationItem {
   id: string;
   kind: NotificationKind;
+  category: NotificationCategory;
   title: string;
+  summary: string;
   body: string;
   courseCode?: string;
   timeAgo: string;
   group: 'Today' | 'Earlier this week';
   unread: boolean;
+  action?: { label: string; href: Href };
 }
 
 const ICONS: Record<NotificationKind, keyof typeof Feather.glyphMap> = {
   resource: 'file-text',
   course: 'folder',
   reminder: 'clock',
+  brief: 'sunrise',
+};
+
+const CATEGORY_LABELS: Record<NotificationCategory, string> = {
+  dailyBriefAlerts: 'Daily Brief alerts',
+  newCourseReads: 'New course reads',
 };
 
 export const NOTIFICATIONS: NotificationItem[] = [
   {
+    id: 'daily-brief-ready',
+    kind: 'brief',
+    category: 'dailyBriefAlerts',
+    title: 'Your Daily Brief is ready',
+    summary: 'New readings for all three of your courses',
+    body: 'Today’s brief covers new reads for CS 4375, CS 3354, and STAT 3355. Review them and add the strongest ones to your course materials.',
+    timeAgo: '1h ago',
+    group: 'Today',
+    unread: true,
+    action: { label: 'Open Home', href: '/' },
+  },
+  {
     id: 'new-ml-paper',
     kind: 'resource',
+    category: 'newCourseReads',
     title: '2 new reads for CS 4375',
+    summary: 'Clinical ML validation and kidney-function models',
     body: 'AJMC on the validation gap in clinical machine learning, plus a random forest that beats standard kidney function equations.',
     courseCode: 'CS 4375',
     timeAgo: '2h ago',
     group: 'Today',
     unread: true,
+    action: {
+      label: 'View CS 4375 readings',
+      href: { pathname: '/search', params: { topic: 'Machine Learning' } },
+    },
   },
   {
     id: 'data-analysis-digest',
     kind: 'resource',
+    category: 'newCourseReads',
     title: 'Data analysis picks for STAT 3355',
+    summary: 'Hospital analytics and X-ray imaging pipelines',
     body: 'How Cleveland Clinic runs on data and analytics, and SYNAPS-I applying intelligent computing across the X-ray imaging pipeline.',
     courseCode: 'STAT 3355',
     timeAgo: '4h ago',
     group: 'Today',
     unread: true,
+    action: {
+      label: 'View STAT 3355 readings',
+      href: { pathname: '/search', params: { topic: 'Data analysis' } },
+    },
   },
   {
     id: 'stat-digest',
     kind: 'resource',
-    title: 'Tidy Data is trending in your field',
-    body: 'Saved by 40 other students in STAT 3355 this week. Save it to Saved before the midterm.',
+    category: 'newCourseReads',
+    title: 'Tidy Data is popular among educators',
+    summary: 'Instructors teaching STAT 3355 are adding it',
+    body: 'Instructors teaching STAT 3355 added this reading to their course materials this week. Consider adding it to yours ahead of your data-cleaning lectures.',
     courseCode: 'STAT 3355',
     timeAgo: '5h ago',
     group: 'Today',
     unread: true,
+    action: {
+      label: 'View STAT 3355 readings',
+      href: { pathname: '/search', params: { topic: 'Data analysis' } },
+    },
   },
   {
     id: 'folder-ready',
     kind: 'course',
-    title: 'CS 3354 folder is ready',
-    body: 'Software engineering suggestions are in: Mercedes-Benz on software-defined vehicles, and the NSF-funded PhyNetPy infrastructure project at Rice.',
+    category: 'newCourseReads',
+    title: 'New suggestions for CS 3354',
+    summary: 'Software-defined vehicles and research software',
+    body: 'Suggested readings for your Software Engineering course: Mercedes-Benz on software-defined vehicles, and the NSF-funded PhyNetPy infrastructure project at Rice.',
     courseCode: 'CS 3354',
     timeAgo: '1d ago',
     group: 'Earlier this week',
     unread: false,
+    action: { label: 'Open Courses', href: '/courses' },
   },
   {
     id: 'reading-reminder',
     kind: 'reminder',
-    title: 'You have 2 unread saves',
-    body: 'Review your saved resources in Saved.',
+    category: 'dailyBriefAlerts',
+    title: '2 saved readings to review',
+    summary: 'They aren’t in a course folder yet',
+    body: 'You saved 2 readings that aren’t in a course folder yet. Review them in Saved and add each one to the course it fits.',
     timeAgo: '3d ago',
     group: 'Earlier this week',
     unread: false,
+    action: { label: 'Go to Saved', href: '/saved' },
   },
 ];
 
-export const UNREAD_NOTIFICATION_COUNT = NOTIFICATIONS.filter((item) => item.unread).length;
+export function countUnreadNotifications(prefs: NotificationPrefs, readIds: string[]) {
+  return NOTIFICATIONS.filter(
+    (item) => item.unread && prefs[item.category] && !readIds.includes(item.id),
+  ).length;
+}
 
 const GROUPS: NotificationItem['group'][] = ['Today', 'Earlier this week'];
 
 export default function NotificationsScreen() {
   const router = useRouter();
-  const [readIds, setReadIds] = useState<string[]>([]);
+  const { notificationPrefs, readNotificationIds, markNotificationsRead } = useCourseFlowDB();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const isUnread = (item: NotificationItem) => item.unread && !readIds.includes(item.id);
-  const unreadCount = NOTIFICATIONS.filter(isUnread).length;
+  const visible = NOTIFICATIONS.filter((item) => notificationPrefs[item.category]);
+  const mutedCategories = (Object.keys(CATEGORY_LABELS) as NotificationCategory[]).filter(
+    (category) => !notificationPrefs[category],
+  );
+  const allMuted = visible.length === 0;
 
-  const markAllRead = () => setReadIds(NOTIFICATIONS.map((item) => item.id));
+  const isUnread = (item: NotificationItem) =>
+    item.unread && !readNotificationIds.includes(item.id);
+  const unreadCount = visible.filter(isUnread).length;
+
+  const markAllRead = () => markNotificationsRead(visible.map((item) => item.id));
+
+  const toggleItem = (item: NotificationItem) => {
+    markNotificationsRead([item.id]);
+    setExpandedId((current) => (current === item.id ? null : item.id));
+  };
 
   return (
     <View style={styles.screen}>
@@ -127,13 +194,40 @@ export default function NotificationsScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.intro}>
           <ThemedText type="caption" color="muted">
-            {unreadCount > 0 ? `${unreadCount} UNREAD` : 'ALL CAUGHT UP'}
+            {allMuted
+              ? 'NOTIFICATIONS OFF'
+              : unreadCount > 0
+                ? `${unreadCount} UNREAD`
+                : 'ALL CAUGHT UP'}
           </ThemedText>
           <ThemedText type="display">What&apos;s new for your courses</ThemedText>
+          {!allMuted ? (
+            <ThemedText type="caption" color="muted">
+              Tap a notification to see details.
+            </ThemedText>
+          ) : null}
         </View>
 
+        {mutedCategories.length > 0 ? (
+          <Pressable
+            style={({ pressed }) => [styles.mutedBanner, pressed && styles.mutedBannerPressed]}
+            onPress={() => router.push('/settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Manage notifications in Settings">
+            <Feather name="bell-off" size={16} color={Colors.muted} />
+            <ThemedText type="caption" style={styles.mutedText}>
+              {allMuted
+                ? 'All notifications are turned off.'
+                : `${mutedCategories.map((category) => CATEGORY_LABELS[category]).join(' and ')} are turned off.`}{' '}
+              <ThemedText type="caption" style={styles.mutedLink}>
+                Manage in Settings
+              </ThemedText>
+            </ThemedText>
+          </Pressable>
+        ) : null}
+
         {GROUPS.map((group) => {
-          const items = NOTIFICATIONS.filter((item) => item.group === group);
+          const items = visible.filter((item) => item.group === group);
 
           if (items.length === 0) {
             return null;
@@ -146,42 +240,75 @@ export default function NotificationsScreen() {
               </ThemedText>
 
               <View style={styles.list}>
-                {items.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    style={[styles.card, isUnread(item) && styles.cardUnread]}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.title}
-                    onPress={() => setReadIds((current) => [...current, item.id])}>
-                    <View style={styles.iconBadge}>
-                      <Feather name={ICONS[item.kind]} size={16} color={Colors.primary} />
-                    </View>
+                {items.map((item) => {
+                  const unread = isUnread(item);
+                  const expanded = expandedId === item.id;
 
-                    <View style={styles.cardBody}>
-                      <View style={styles.cardTop}>
-                        <ThemedText type="label" style={styles.cardTitle}>
-                          {item.title}
-                        </ThemedText>
-                        {isUnread(item) ? <View style={styles.unreadDot} /> : null}
-                      </View>
+                  return (
+                    <View key={item.id} style={[styles.card, unread && styles.cardUnread]}>
+                      <Pressable
+                        style={({ pressed }) => [styles.cardMain, pressed && styles.cardPressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title}. ${item.summary}${unread ? ', unread' : ''}`}
+                        accessibilityState={{ expanded }}
+                        onPress={() => toggleItem(item)}>
+                        <View style={styles.iconBadge}>
+                          <Feather name={ICONS[item.kind]} size={16} color={Colors.primary} />
+                        </View>
 
-                      <ThemedText type="body" color="muted">
-                        {item.body}
-                      </ThemedText>
+                        <View style={styles.cardBody}>
+                          <View style={styles.cardTop}>
+                            <ThemedText type="label" style={styles.cardTitle}>
+                              {item.title}
+                            </ThemedText>
+                            {unread ? <View style={styles.unreadDot} /> : null}
+                            <Feather
+                              name={expanded ? 'chevron-up' : 'chevron-down'}
+                              size={16}
+                              color={Colors.muted}
+                            />
+                          </View>
 
-                      <View style={styles.cardMeta}>
-                        <ThemedText type="caption" color="muted">
-                          {item.timeAgo}
-                        </ThemedText>
-                        {item.courseCode ? (
-                          <ThemedText type="caption" style={styles.courseTag}>
-                            {item.courseCode}
+                          {expanded ? (
+                            <ThemedText type="body" color="muted">
+                              {item.body}
+                            </ThemedText>
+                          ) : (
+                            <ThemedText type="caption" color="muted" numberOfLines={1}>
+                              {item.summary}
+                            </ThemedText>
+                          )}
+
+                          <View style={styles.cardMeta}>
+                            <ThemedText type="caption" color="muted">
+                              {item.timeAgo}
+                            </ThemedText>
+                            {item.courseCode ? (
+                              <ThemedText type="caption" style={styles.courseTag}>
+                                {item.courseCode}
+                              </ThemedText>
+                            ) : null}
+                          </View>
+                        </View>
+                      </Pressable>
+
+                      {expanded && item.action ? (
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.actionButton,
+                            pressed && styles.cardPressed,
+                          ]}
+                          onPress={() => router.push(item.action!.href)}
+                          accessibilityRole="button">
+                          <ThemedText type="label" style={styles.actionText}>
+                            {item.action.label}
                           </ThemedText>
-                        ) : null}
-                      </View>
+                          <Feather name="arrow-right" size={14} color={Colors.primary} />
+                        </Pressable>
+                      ) : null}
                     </View>
-                  </Pressable>
-                ))}
+                  );
+                })}
               </View>
             </View>
           );
@@ -249,24 +376,52 @@ const styles = StyleSheet.create({
   intro: {
     gap: Spacing.sm,
   },
+  mutedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+  },
+  mutedBannerPressed: {
+    backgroundColor: Colors.tint,
+  },
+  mutedText: {
+    flex: 1,
+    color: Colors.ink,
+  },
+  mutedLink: {
+    color: Colors.primary,
+    textDecorationLine: 'underline',
+  },
   group: {
     gap: Spacing.md,
   },
   list: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
   card: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    padding: Spacing.lg,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.white,
   },
+  cardMain: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
   cardUnread: {
     borderColor: Colors.primary,
     backgroundColor: Colors.tint,
+  },
+  cardPressed: {
+    opacity: 0.85,
   },
   iconBadge: {
     width: 32,
@@ -298,9 +453,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    marginTop: Spacing.xs,
   },
   courseTag: {
+    color: Colors.primary,
+  },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Spacing.xs,
+    marginLeft: 32 + Spacing.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.white,
+  },
+  actionText: {
     color: Colors.primary,
   },
   exploreButton: {

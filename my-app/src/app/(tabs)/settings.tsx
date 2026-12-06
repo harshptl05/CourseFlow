@@ -21,6 +21,7 @@ import {
   type ContentInterest,
   DAILY_BRIEF_TIME_SLOTS as TIME_SLOTS,
   getInitials,
+  type NotificationPrefs,
   useCourseFlowDB,
 } from '@/db/store';
 
@@ -51,6 +52,13 @@ function summarizeInterests(interests: ContentInterest[]) {
   if (enabled.length === 0) return 'No topics selected';
   if (enabled.length <= 2) return enabled.join(', ');
   return `${enabled.slice(0, 2).join(', ')} +${enabled.length - 2} more`;
+}
+
+function summarizeNotifications(prefs: NotificationPrefs) {
+  if (prefs.dailyBriefAlerts && prefs.newCourseReads) return 'All on';
+  if (prefs.dailyBriefAlerts) return 'Daily Brief only';
+  if (prefs.newCourseReads) return 'Course reads only';
+  return 'Off';
 }
 
 function sameInterests(a: ContentInterest[], b: ContentInterest[]) {
@@ -218,15 +226,16 @@ export default function SettingsScreen() {
     dailyBriefEnabled,
     dailyBriefTime,
     setDailyBrief,
-    notificationsEnabled,
-    setNotificationsEnabled,
+    notificationPrefs,
+    setNotificationPrefs,
     userProfile,
     updateUserProfile,
     signOut,
   } = useCourseFlowDB();
 
   // Pending preference state; only written to the store on "Save preferences"
-  const [pendingNotifications, setPendingNotifications] = useState(notificationsEnabled);
+  const [pendingNotifications, setPendingNotifications] =
+    useState<NotificationPrefs>(notificationPrefs);
   const [pendingBriefEnabled, setPendingBriefEnabled] = useState(dailyBriefEnabled);
   const [pendingTime, setPendingTime] = useState<string>(dailyBriefTime);
   const [pendingInterests, setPendingInterests] = useState<ContentInterest[]>(interests);
@@ -297,7 +306,10 @@ export default function SettingsScreen() {
   const isDirty = (() => {
     switch (activeView) {
       case 'notifications':
-        return pendingNotifications !== notificationsEnabled;
+        return (
+          pendingNotifications.dailyBriefAlerts !== notificationPrefs.dailyBriefAlerts ||
+          pendingNotifications.newCourseReads !== notificationPrefs.newCourseReads
+        );
       case 'dailyBrief':
         return pendingBriefEnabled !== dailyBriefEnabled || pendingTime !== dailyBriefTime;
       case 'interests':
@@ -308,7 +320,7 @@ export default function SettingsScreen() {
   })();
 
   const openNotifications = () => {
-    setPendingNotifications(notificationsEnabled);
+    setPendingNotifications(notificationPrefs);
     setActiveView('notifications');
   };
 
@@ -346,8 +358,8 @@ export default function SettingsScreen() {
   };
 
   const saveNotifications = () => {
-    setNotificationsEnabled(pendingNotifications);
-    showToast(`Notifications turned ${pendingNotifications ? 'on' : 'off'}`);
+    setNotificationPrefs(pendingNotifications);
+    showToast(`Notifications saved: ${summarizeNotifications(pendingNotifications)}`);
     leavePreferences();
   };
 
@@ -820,21 +832,39 @@ export default function SettingsScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <ThemedText type="body" color="muted">
-            Choose whether CourseFlow can send you reading reminders and course updates.
+            Choose which updates CourseFlow sends you. Turning a type off also hides it from
+            the bell in the header.
           </ThemedText>
 
           <View style={styles.card}>
-            <View style={styles.switchRow}>
+            <View style={[styles.switchRow, styles.rowDivider]}>
               <View style={styles.switchCopy}>
-                <ThemedText type="label">Allow notifications</ThemedText>
+                <ThemedText type="label">Daily Brief alerts</ThemedText>
                 <ThemedText type="caption" color="muted">
-                  Daily Brief alerts and new course reads
+                  When your Daily Brief is ready, plus reminders about saved readings
                 </ThemedText>
               </View>
               <SettingsSwitch
-                value={pendingNotifications}
-                onValueChange={setPendingNotifications}
-                label="Allow notifications"
+                value={pendingNotifications.dailyBriefAlerts}
+                onValueChange={(dailyBriefAlerts) =>
+                  setPendingNotifications((current) => ({ ...current, dailyBriefAlerts }))
+                }
+                label="Daily Brief alerts"
+              />
+            </View>
+            <View style={styles.switchRow}>
+              <View style={styles.switchCopy}>
+                <ThemedText type="label">New course reads</ThemedText>
+                <ThemedText type="caption" color="muted">
+                  New suggested readings for the courses you teach
+                </ThemedText>
+              </View>
+              <SettingsSwitch
+                value={pendingNotifications.newCourseReads}
+                onValueChange={(newCourseReads) =>
+                  setPendingNotifications((current) => ({ ...current, newCourseReads }))
+                }
+                label="New course reads"
               />
             </View>
           </View>
@@ -851,7 +881,7 @@ export default function SettingsScreen() {
     /* --- Main Settings Screen --- */
     const initials = getInitials(userProfile.name);
     const workspaceSubtitle = userProfile.university
-      ? `${userProfile.university} · Your teaching workspace`
+      ? `${userProfile.university} · Teaching workspace`
       : 'Your teaching workspace';
     const enabledInterestCount = interests.filter((item) => item.enabled).length;
 
@@ -894,8 +924,8 @@ export default function SettingsScreen() {
             <SettingsRow
               icon="bell"
               label="Notifications"
-              description="Reading reminders and course updates"
-              value={notificationsEnabled ? 'On' : 'Off'}
+              description="Daily Brief alerts and new course reads"
+              value={summarizeNotifications(notificationPrefs)}
               onPress={openNotifications}
             />
             <SettingsRow
