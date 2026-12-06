@@ -36,6 +36,22 @@ export interface CourseFlowState {
 
 const STORAGE_KEY = 'courseflow_db_v3';
 
+export const DAILY_BRIEF_TIME_SLOTS: readonly string[] = Array.from({ length: 35 }, (_, i) => {
+  const minutes = 5 * 60 + i * 30;
+  const hour24 = Math.floor(minutes / 60);
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const suffix = hour24 < 12 ? 'AM' : 'PM';
+  return `${hour12}:${minutes % 60 === 0 ? '00' : '30'} ${suffix}`;
+});
+
+const DEFAULT_DAILY_BRIEF_TIME = '7:00 AM';
+
+function normalizeBriefTime(time: unknown): string {
+  return typeof time === 'string' && DAILY_BRIEF_TIME_SLOTS.includes(time)
+    ? time
+    : DEFAULT_DAILY_BRIEF_TIME;
+}
+
 const DEFAULT_PROF_ACCOUNT: UserProfile = {
   name: 'Harsh Patel',
   university: 'UT Dallas',
@@ -54,7 +70,7 @@ const DEFAULT_STATE: CourseFlowState = {
   courseAssignments: {},
   courses: [],
   dailyBriefEnabled: false,
-  dailyBriefTime: '7:00 AM',
+  dailyBriefTime: DEFAULT_DAILY_BRIEF_TIME,
   notificationsEnabled: false,
   userProfile: {
     ...DEFAULT_PROF_ACCOUNT,
@@ -87,6 +103,7 @@ function loadInitialState(): CourseFlowState {
             : [],
           courseAssignments: parsed.courseAssignments ?? {},
           courses: Array.isArray(parsed.courses) ? parsed.courses : [],
+          dailyBriefTime: normalizeBriefTime(parsed.dailyBriefTime),
           userProfile: {
             ...DEFAULT_STATE.userProfile,
             ...(parsed.userProfile || {}),
@@ -242,7 +259,7 @@ export const db = {
   setDailyBriefTime: (time: string) => {
     saveState({
       ...currentState,
-      dailyBriefTime: time,
+      dailyBriefTime: normalizeBriefTime(time),
     });
   },
 
@@ -250,7 +267,7 @@ export const db = {
     saveState({
       ...currentState,
       dailyBriefEnabled: enabled,
-      dailyBriefTime: time,
+      dailyBriefTime: normalizeBriefTime(time),
     });
   },
 

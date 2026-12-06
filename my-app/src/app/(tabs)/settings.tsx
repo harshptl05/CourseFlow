@@ -17,31 +17,24 @@ import { Feather } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
-import { type ContentInterest, getInitials, useCourseFlowDB } from '@/db/store';
+import {
+  type ContentInterest,
+  DAILY_BRIEF_TIME_SLOTS as TIME_SLOTS,
+  getInitials,
+  useCourseFlowDB,
+} from '@/db/store';
 
 const ITEM_HEIGHT = 44;
 const MAX_INTEREST_LENGTH = 40;
+const SNAP_DELAY_MS = 120;
 
-const TIME_SLOTS = [
-  '5:00 AM', '5:30 AM',
-  '6:00 AM', '6:30 AM',
-  '7:00 AM', '7:30 AM',
-  '8:00 AM', '8:30 AM',
-  '9:00 AM', '9:30 AM',
-  '10:00 AM', '10:30 AM',
-  '11:00 AM', '11:30 AM',
-  '12:00 PM', '12:30 PM',
-  '1:00 PM', '1:30 PM',
-  '2:00 PM', '2:30 PM',
-  '3:00 PM', '3:30 PM',
-  '4:00 PM', '4:30 PM',
-  '5:00 PM', '5:30 PM',
-  '6:00 PM', '6:30 PM',
-  '7:00 PM', '7:30 PM',
-  '8:00 PM', '8:30 PM',
-  '9:00 PM', '9:30 PM',
-  '10:00 PM',
-];
+function slotIndex(time: string) {
+  return Math.max(0, TIME_SLOTS.indexOf(time));
+}
+
+function clampSlot(index: number) {
+  return Math.max(0, Math.min(index, TIME_SLOTS.length - 1));
+}
 
 type SettingsView = 'main' | 'interests' | 'dailyBrief' | 'notifications' | 'account';
 type PreferenceView = 'interests' | 'dailyBrief' | 'notifications';
@@ -213,6 +206,11 @@ export default function SettingsScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeScrollRef = useRef<ScrollViewInstance>(null);
+  // While the wheel animates to a chosen slot, intermediate scroll events must not
+  // overwrite the selection, or rapid taps would land on the wrong time.
+  const programmaticTargetY = useRef<number | null>(null);
+  const programmaticTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const {
     interests,
@@ -258,21 +256,29 @@ export default function SettingsScreen() {
     };
   }, [navigation]);
 
+  const scrollWheelTo = (index: number, animated: boolean) => {
+    const y = index * ITEM_HEIGHT;
+    programmaticTargetY.current = y;
+    if (programmaticTimer.current) clearTimeout(programmaticTimer.current);
+    programmaticTimer.current = setTimeout(() => {
+      programmaticTargetY.current = null;
+      programmaticTimer.current = null;
+    }, 500);
+    timeScrollRef.current?.scrollTo({ y, animated });
+  };
+
   // contentOffset is ignored on web, so position the time wheel explicitly
   useEffect(() => {
     if (activeView !== 'dailyBrief') return;
-    const index = Math.max(0, TIME_SLOTS.indexOf(dailyBriefTime));
-    const frame = requestAnimationFrame(() => {
-      timeScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: false });
-    });
+    const frame = requestAnimationFrame(() => scrollWheelTo(slotIndex(dailyBriefTime), false));
     return () => cancelAnimationFrame(frame);
   }, [activeView, dailyBriefTime]);
 
   useEffect(
     () => () => {
-      if (toastTimer.current) {
-        clearTimeout(toastTimer.current);
-      }
+      [toastTimer, programmaticTimer, snapTimer].forEach((timer) => {
+        if (timer.current) clearTimeout(timer.current);
+      });
     },
     [],
   );
@@ -369,18 +375,34 @@ export default function SettingsScreen() {
 
   const handleTimeScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = event.nativeEvent.contentOffset.y;
-    const index = Math.round(offsetY / ITEM_HEIGHT);
-    const clampedIndex = Math.max(0, Math.min(index, TIME_SLOTS.length - 1));
-    const selected = TIME_SLOTS[clampedIndex];
-    if (selected && selected !== pendingTime) {
-      setPendingTime(selected);
+
+    if (programmaticTargetY.current !== null) {
+      if (Math.abs(offsetY - programmaticTargetY.current) < 1) {
+        programmaticTargetY.current = null;
+      }
+      return;
     }
+
+    const index = clampSlot(Math.round(offsetY / ITEM_HEIGHT));
+    setPendingTime(TIME_SLOTS[index]);
+
+    // Web has no snapToInterval, so settle on the nearest slot once scrolling stops
+    if (snapTimer.current) clearTimeout(snapTimer.current);
+    snapTimer.current = setTimeout(() => {
+      snapTimer.current = null;
+      if (Math.abs(offsetY - index * ITEM_HEIGHT) > 1) {
+        scrollWheelTo(index, true);
+      }
+    }, SNAP_DELAY_MS);
   };
 
-  const selectTimeSlot = (time: string, index: number) => {
-    setPendingTime(time);
-    timeScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: true });
+  const selectTimeSlot = (index: number) => {
+    const next = clampSlot(index);
+    setPendingTime(TIME_SLOTS[next]);
+    scrollWheelTo(next, true);
   };
+
+  const stepTime = (delta: number) => selectTimeSlot(slotIndex(pendingTime) + delta);
 
   const togglePendingInterest = (id: string, enabled: boolean) => {
     setPendingInterests((current) =>
@@ -536,7 +558,8 @@ export default function SettingsScreen() {
     );
   } else if (activeView === 'dailyBrief') {
     /* --- Daily Brief Subscreen --- */
-    const initialIndex = Math.max(0, TIME_SLOTS.indexOf(pendingTime));
+    const pendingIndex = slotIndex(pendingTime);
+    const savedSummary = dailyBriefEnabled ? `On at ${dailyBriefTime}` : 'Off';
 
     body = (
       <>
@@ -567,6 +590,19 @@ export default function SettingsScreen() {
             </View>
           </View>
 
+          {/* --- Saved Status --- */}
+          <View style={[styles.savedStatus, isDirty && styles.savedStatusDirty]}>
+            <Feather
+              name={isDirty ? 'alert-circle' : 'check-circle'}
+              size={16}
+              color={isDirty ? Colors.accent : Colors.primary}
+            />
+            <ThemedText type="caption" style={styles.savedStatusText}>
+              Saved: {savedSummary}
+              {isDirty ? ' · Unsaved changes' : ''}
+            </ThemedText>
+          </View>
+
           {/* --- Delivery Time Section --- */}
           <View
             style={[styles.deliverySection, !pendingBriefEnabled && styles.disabledSection]}
@@ -576,49 +612,89 @@ export default function SettingsScreen() {
             <ThemedText type="display" style={styles.selectedTimeDisplay}>
               {pendingTime}
             </ThemedText>
-            {!pendingBriefEnabled ? (
-              <ThemedText type="caption" color="muted">
-                Turn on the Daily Brief to choose a delivery time.
-              </ThemedText>
-            ) : null}
+            <ThemedText type="caption" color="muted">
+              {pendingBriefEnabled
+                ? 'Scroll, tap a time, or use the arrows to move 30 minutes at a time.'
+                : 'Turn on the Daily Brief to choose a delivery time.'}
+            </ThemedText>
 
-            {/* --- Scrollable Time Wheel --- */}
-            <View style={styles.wheelContainer}>
-              <View style={styles.wheelHighlight} pointerEvents="none" />
-              <ScrollView
-                ref={timeScrollRef}
-                nestedScrollEnabled
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                decelerationRate="fast"
-                contentOffset={{ x: 0, y: initialIndex * ITEM_HEIGHT }}
-                contentContainerStyle={styles.wheelContent}
-                onMomentumScrollEnd={handleTimeScroll}
-                onScrollEndDrag={handleTimeScroll}
+            <View style={styles.pickerRow}>
+              {/* --- Scrollable Time Wheel --- */}
+              <View
+                style={styles.wheelContainer}
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel="Delivery time"
+                accessibilityValue={{ text: pendingTime }}
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                onAccessibilityAction={(event) =>
+                  stepTime(event.nativeEvent.actionName === 'increment' ? 1 : -1)
+                }
               >
-                {TIME_SLOTS.map((time, index) => {
-                  const isSelected = time === pendingTime;
-                  return (
-                    <TouchableOpacity
-                      key={time}
-                      style={styles.wheelItem}
-                      activeOpacity={0.7}
-                      onPress={() => selectTimeSlot(time, index)}
-                    >
-                      <ThemedText
-                        type="label"
-                        color={isSelected ? undefined : 'muted'}
-                        style={[
-                          styles.wheelText,
-                          isSelected && styles.wheelTextSelected,
-                        ]}
+                <View style={styles.wheelHighlight} pointerEvents="none" />
+                <ScrollView
+                  ref={timeScrollRef}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                  snapToInterval={ITEM_HEIGHT}
+                  decelerationRate="fast"
+                  scrollEventThrottle={16}
+                  contentOffset={{ x: 0, y: pendingIndex * ITEM_HEIGHT }}
+                  contentContainerStyle={styles.wheelContent}
+                  onScroll={handleTimeScroll}
+                >
+                  {TIME_SLOTS.map((time, index) => {
+                    const isSelected = index === pendingIndex;
+                    return (
+                      <Pressable
+                        key={time}
+                        style={styles.wheelItem}
+                        onPress={() => selectTimeSlot(index)}
+                        accessibilityRole="button"
+                        accessibilityLabel={time}
+                        accessibilityState={{ selected: isSelected }}
                       >
-                        {time}
-                      </ThemedText>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                        <ThemedText
+                          type="label"
+                          style={isSelected ? styles.wheelTextSelected : styles.wheelText}
+                        >
+                          {time}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* --- 30-minute Steppers --- */}
+              <View style={styles.stepperColumn}>
+                <Pressable
+                  onPress={() => stepTime(-1)}
+                  disabled={pendingIndex === 0}
+                  style={({ pressed }) => [
+                    styles.stepperBtn,
+                    pressed && styles.rowPressed,
+                    pendingIndex === 0 && styles.stepperBtnDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="30 minutes earlier"
+                >
+                  <Feather name="chevron-up" size={20} color={Colors.primary} />
+                </Pressable>
+                <Pressable
+                  onPress={() => stepTime(1)}
+                  disabled={pendingIndex === TIME_SLOTS.length - 1}
+                  style={({ pressed }) => [
+                    styles.stepperBtn,
+                    pressed && styles.rowPressed,
+                    pendingIndex === TIME_SLOTS.length - 1 && styles.stepperBtnDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="30 minutes later"
+                >
+                  <Feather name="chevron-down" size={20} color={Colors.primary} />
+                </Pressable>
+              </View>
             </View>
           </View>
 
@@ -1112,20 +1188,47 @@ const styles = StyleSheet.create({
   selectedTimeDisplay: {
     color: Colors.primary,
   },
-  wheelContainer: {
-    height: ITEM_HEIGHT * 3,
+  savedStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.tint,
+  },
+  savedStatusDirty: {
+    backgroundColor: Colors.cream,
+  },
+  savedStatusText: {
+    color: Colors.ink,
+    flexShrink: 1,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     marginTop: Spacing.sm,
+  },
+  wheelContainer: {
+    flex: 1,
+    height: ITEM_HEIGHT * 3,
     position: 'relative',
     justifyContent: 'center',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+    overflow: 'hidden',
   },
   wheelHighlight: {
     position: 'absolute',
     top: ITEM_HEIGHT,
-    left: 0,
-    right: 0,
+    left: Spacing.xs,
+    right: Spacing.xs,
     height: ITEM_HEIGHT,
-    backgroundColor: Colors.tint,
-    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
   },
   wheelContent: {
     paddingVertical: ITEM_HEIGHT,
@@ -1136,11 +1239,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wheelText: {
-    opacity: 0.5,
+    color: Colors.ink,
+    opacity: 0.55,
   },
   wheelTextSelected: {
-    color: Colors.primary,
-    opacity: 1,
+    color: Colors.white,
+    fontSize: 16,
+  },
+  stepperColumn: {
+    gap: Spacing.sm,
+  },
+  stepperBtn: {
+    width: Layout.touchTarget + 4,
+    height: Layout.touchTarget + 4,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnDisabled: {
+    opacity: 0.35,
   },
   formSection: {
     gap: Spacing.lg,
