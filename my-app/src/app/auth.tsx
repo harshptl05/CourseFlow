@@ -70,15 +70,16 @@ export default function AuthScreen() {
         {/* --- Brand Header --- */}
         <View style={styles.brandSection}>
           <ThemedText type="caption" color="muted" style={styles.brandBadge}>
-            COURSEFLOW · EDUCATOR WORKSPACE
+            COURSEFLOW · FOR INSTRUCTORS
           </ThemedText>
           <ThemedText type="display" style={styles.heroTitle}>
             {mode === 'signIn'
-              ? 'Welcome back to\nyour reading room.'
+              ? 'Welcome back to\nyour teaching workspace.'
               : 'Create your\nteaching workspace.'}
           </ThemedText>
           <ThemedText type="body" color="muted">
-            Curated academic literature and daily briefs tailored to your courses.
+            Find current research and news for the courses you teach, and add the best readings
+            to your course materials.
           </ThemedText>
         </View>
 

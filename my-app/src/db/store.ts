@@ -22,6 +22,13 @@ export interface StoredCourse {
   description: string;
 }
 
+export interface NotificationPrefs {
+  dailyBriefAlerts: boolean;
+  newCourseReads: boolean;
+}
+
+export type NotificationCategory = keyof NotificationPrefs;
+
 export interface CourseFlowState {
   interests: ContentInterest[];
   savedResourceIds: string[];
@@ -29,7 +36,8 @@ export interface CourseFlowState {
   courses: StoredCourse[];
   dailyBriefEnabled: boolean;
   dailyBriefTime: string;
-  notificationsEnabled: boolean;
+  notificationPrefs: NotificationPrefs;
+  readNotificationIds: string[];
   userProfile: UserProfile;
   accounts: UserProfile[];
 }
@@ -71,7 +79,8 @@ const DEFAULT_STATE: CourseFlowState = {
   courses: [],
   dailyBriefEnabled: false,
   dailyBriefTime: DEFAULT_DAILY_BRIEF_TIME,
-  notificationsEnabled: false,
+  notificationPrefs: { dailyBriefAlerts: true, newCourseReads: true },
+  readNotificationIds: [],
   userProfile: {
     ...DEFAULT_PROF_ACCOUNT,
     isSignedIn: false,
@@ -104,6 +113,10 @@ function loadInitialState(): CourseFlowState {
           courseAssignments: parsed.courseAssignments ?? {},
           courses: Array.isArray(parsed.courses) ? parsed.courses : [],
           dailyBriefTime: normalizeBriefTime(parsed.dailyBriefTime),
+          notificationPrefs: loadNotificationPrefs(parsed),
+          readNotificationIds: Array.isArray(parsed.readNotificationIds)
+            ? parsed.readNotificationIds
+            : [],
           userProfile: {
             ...DEFAULT_STATE.userProfile,
             ...(parsed.userProfile || {}),
@@ -116,6 +129,24 @@ function loadInitialState(): CourseFlowState {
     }
   }
   return DEFAULT_STATE;
+}
+
+function loadNotificationPrefs(parsed: any): NotificationPrefs {
+  const prefs = parsed.notificationPrefs;
+  if (prefs && typeof prefs === 'object') {
+    return {
+      dailyBriefAlerts: prefs.dailyBriefAlerts !== false,
+      newCourseReads: prefs.newCourseReads !== false,
+    };
+  }
+  // Older saves stored a single on/off switch for every notification type
+  if (typeof parsed.notificationsEnabled === 'boolean') {
+    return {
+      dailyBriefAlerts: parsed.notificationsEnabled,
+      newCourseReads: parsed.notificationsEnabled,
+    };
+  }
+  return DEFAULT_STATE.notificationPrefs;
 }
 
 function saveState(nextState: CourseFlowState) {
@@ -271,8 +302,19 @@ export const db = {
     });
   },
 
-  setNotificationsEnabled: (enabled: boolean) => {
-    saveState({ ...currentState, notificationsEnabled: enabled });
+  setNotificationPrefs: (prefs: NotificationPrefs) => {
+    saveState({ ...currentState, notificationPrefs: { ...prefs } });
+  },
+
+  markNotificationsRead: (ids: string[]) => {
+    const unseen = ids.filter((id) => !currentState.readNotificationIds.includes(id));
+    if (unseen.length === 0) {
+      return;
+    }
+    saveState({
+      ...currentState,
+      readNotificationIds: [...currentState.readNotificationIds, ...unseen],
+    });
   },
 
   updateUserProfile: (updates: Partial<UserProfile>) => {
@@ -370,7 +412,8 @@ export function useCourseFlowDB() {
     courses: state.courses,
     dailyBriefEnabled: state.dailyBriefEnabled,
     dailyBriefTime: state.dailyBriefTime,
-    notificationsEnabled: state.notificationsEnabled,
+    notificationPrefs: state.notificationPrefs,
+    readNotificationIds: state.readNotificationIds,
     userProfile: state.userProfile,
     toggleInterest: db.toggleInterest,
     setInterests: db.setInterests,
@@ -384,7 +427,8 @@ export function useCourseFlowDB() {
     toggleDailyBrief: db.toggleDailyBrief,
     setDailyBriefTime: db.setDailyBriefTime,
     setDailyBrief: db.setDailyBrief,
-    setNotificationsEnabled: db.setNotificationsEnabled,
+    setNotificationPrefs: db.setNotificationPrefs,
+    markNotificationsRead: db.markNotificationsRead,
     updateUserProfile: db.updateUserProfile,
     signIn: db.signIn,
     createAccount: db.createAccount,

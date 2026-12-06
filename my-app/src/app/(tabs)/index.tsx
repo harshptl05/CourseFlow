@@ -49,7 +49,7 @@ export default function HomeScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
-        <ThemedText type="display">{'Your feed,\ncurated to help you learn.'}</ThemedText>
+        <ThemedText type="display">{'Your feed,\ncurated for the courses you teach.'}</ThemedText>
 
         <Pressable
           style={({ pressed }) => [styles.digest, pressed && styles.digestPressed]}
