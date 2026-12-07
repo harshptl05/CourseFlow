@@ -15,6 +15,7 @@ import { Feather } from '@expo/vector-icons';
 import { ArticleActionButton, ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
 import { StandaloneTabBar } from '@/components/course-flow-tab-bar';
+import { InfoTooltip } from '@/components/info-tooltip';
 import { ThemedText } from '@/components/themed-text';
 import { COURSE_NAMES, getCourseCodes } from '@/constants/courses';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
@@ -281,15 +282,31 @@ const handleBack = () => {
             </View>
           ) : null}
 
-          <ThemedText type="caption" color="muted" style={styles.verifiedCount}>
-            {customCourse
-              ? `${courseCounts[customCourse.id]?.addedCount ?? customCourseResources.length} added · ${
-                  courseCounts[customCourse.id]?.suggestedCount ?? 0
-                } suggested`
-              : `${courseCounts[selectedCourseCode ?? '']?.addedCount ?? 0} added · ${
-                  courseCounts[selectedCourseCode ?? '']?.suggestedCount ?? topicArticles.length
-                } suggested · ${visibleArticles.length} shown`}
-          </ThemedText>
+          <View style={styles.verifiedRow}>
+            <ThemedText type="caption" color="muted">
+              {customCourse
+                ? `${courseCounts[customCourse.id]?.addedCount ?? customCourseResources.length} added · ${
+                    courseCounts[customCourse.id]?.suggestedCount ?? 0
+                  } suggested`
+                : `${courseCounts[selectedCourseCode ?? '']?.addedCount ?? 0} added · ${
+                    courseCounts[selectedCourseCode ?? '']?.suggestedCount ?? topicArticles.length
+                  } suggested · ${visibleArticles.length} shown`}
+            </ThemedText>
+            {!customCourse ? (
+              <InfoTooltip
+                label="Verified resources"
+                icon="check-circle"
+                title='What does "Verified" mean?'
+                description="Every resource in CourseFlow is curated from vetted academic journals, peer-reviewed preprints, and established technical publications."
+                bullets={[
+                  'Reviewed for credible authorship and factual accuracy',
+                  'Matched to university-level course topics',
+                  'Filtered to exclude unverified blogs and spam',
+                ]}
+                accessibilityLabel="Learn what verified resources means"
+              />
+            ) : null}
+          </View>
 
           {/* Resource Cards List */}
           <View style={styles.resourceList}>
@@ -797,7 +814,11 @@ const styles = StyleSheet.create({
   filterTabActive: {
     backgroundColor: Colors.tint,
   },
-  verifiedCount: {
+  verifiedRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.sm,
     marginBottom: Spacing.lg,
   },
   resourceList: {
