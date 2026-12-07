@@ -1,13 +1,19 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ArticleActionButton, ArticleStatusBadge } from '@/components/article-card';
+import {
+  ArticleActionButton,
+  ArticleStatusBadge,
+  articleReaderHref,
+  openFullArticle,
+} from '@/components/article-card';
 import { ThemedText } from '@/components/themed-text';
 import { COURSE_NAMES, getCourseCodes } from '@/constants/courses';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useSaved } from '@/context/SavedContext';
+import { ARTICLES } from '@/data/articles';
 
 export default function SavedScreen() {
   const router = useRouter();
@@ -101,12 +107,16 @@ export default function SavedScreen() {
                       accessibilityLabel={`Read ${resource.title}`}
                       hitSlop={8}
                       onPress={() => {
-                        Linking.openURL(resource.url as string).catch(() => {});
+                        if (ARTICLES.some((article) => article.id === resource.id)) {
+                          router.push(articleReaderHref(resource.id));
+                        } else {
+                          openFullArticle(resource.url as string);
+                        }
                       }}>
+                      <Feather name="book-open" size={14} color={Colors.primary} />
                       <ThemedText type="label" style={styles.relevance}>
                         Read
                       </ThemedText>
-                      <Feather name="external-link" size={14} color={Colors.primary} />
                     </Pressable>
                   ) : null}
                   {assignedCourse ? (

@@ -1,7 +1,9 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { type Href, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState, type ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
@@ -25,7 +27,7 @@ const KIND_ICONS = {
   research: 'book-open',
 } as const;
 
-function splitSource(article: Article) {
+export function splitSource(article: Article) {
   const [publisher, kindLabel] = article.source.split('·').map((part) => part.trim());
 
   return {
@@ -35,10 +37,28 @@ function splitSource(article: Article) {
   };
 }
 
-export function openArticle(article: Article) {
-  Linking.openURL(article.url).catch(() => {
-    // The link stays unopened if no browser can handle it
-  });
+export function articleReaderHref(articleId: string): Href {
+  return { pathname: '/article-reader', params: { id: articleId } };
+}
+
+export async function openFullArticle(url: string) {
+  if (Platform.OS === 'web') {
+    // expo-web-browser opens a toolbar-less popup on web; a regular tab is easier to return from
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  try {
+    await WebBrowser.openBrowserAsync(url, {
+      controlsColor: Colors.primary,
+      presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
+      dismissButtonStyle: 'done',
+    });
+  } catch {
+    Linking.openURL(url).catch(() => {
+      // The link stays unopened if no browser can handle it
+    });
+  }
 }
 
 export function ArticleActionButton({
@@ -132,8 +152,10 @@ export function ArticleCard({
   actions?: ReactNode;
   compact?: boolean;
 }) {
+  const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const { publisher, kindLabel, accent } = splitSource(article);
+  const openReader = () => router.push(articleReaderHref(article.id));
 
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
@@ -152,7 +174,8 @@ export function ArticleCard({
         style={({ pressed }) => [styles.headline, pressed && styles.headlinePressed]}
         accessibilityRole="link"
         accessibilityLabel={`Open ${article.title}`}
-        onPress={() => openArticle(article)}>
+        accessibilityHint="Opens the article in the CourseFlow reader"
+        onPress={openReader}>
         <ThemedText type="title" style={[styles.title, compact && styles.titleCompact]}>
           {article.title}
         </ThemedText>
@@ -188,13 +211,14 @@ export function ArticleCard({
             style={styles.readPill}
             accessibilityRole="link"
             accessibilityLabel={`Read ${article.title}`}
+            accessibilityHint="Opens the article in the CourseFlow reader"
             hitSlop={8}
-            onPress={() => openArticle(article)}>
+            onPress={openReader}>
             <View style={styles.readAction}>
+              <Feather name="book-open" size={14} color={Colors.primary} />
               <ThemedText type="label" style={styles.actionText}>
                 Read
               </ThemedText>
-              <Feather name="external-link" size={14} color={Colors.primary} />
             </View>
           </Pressable>
           {actions}
