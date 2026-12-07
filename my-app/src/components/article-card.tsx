@@ -5,7 +5,9 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { InfoTooltip } from '@/components/info-tooltip';
 import { ThemedText } from '@/components/themed-text';
+import { COURSE_KEYWORDS, COURSE_NAMES } from '@/constants/courses';
 import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
 import type { Article } from '@/data/articles';
 
@@ -156,6 +158,13 @@ export function ArticleCard({
   const [expanded, setExpanded] = useState(false);
   const { publisher, kindLabel, accent } = splitSource(article);
   const openReader = () => router.push(articleReaderHref(article.id));
+  const courseName = COURSE_NAMES[article.courseCode];
+  const courseKeywords = COURSE_KEYWORDS[article.courseCode];
+  const relevanceBullets = [
+    `Course: ${article.courseCode}${courseName ? ` — ${courseName}` : ''}`,
+    `Source: ${publisher} (${kindLabel})`,
+    ...(courseKeywords?.length ? [`Key topics: ${courseKeywords.slice(0, 4).join(', ')}`] : []),
+  ];
 
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
@@ -202,9 +211,13 @@ export function ArticleCard({
       </ThemedText>
 
       <View style={[styles.footer, compact && styles.footerCompact]}>
-        <ThemedText type="caption" style={styles.relevance}>
-          Relevant to {article.courseCode}
-        </ThemedText>
+        <InfoTooltip
+          label={`Relevant to ${article.courseCode}`}
+          title={`Relevant to ${article.courseCode}`}
+          description={`This ${article.kind === 'research' ? 'research paper' : 'article'} from ${publisher} was matched to ${article.courseCode}${courseName ? ` (${courseName})` : ''} based on its topic coverage and syllabus alignment.`}
+          bullets={relevanceBullets}
+          accessibilityLabel={`Why this article is relevant to ${article.courseCode}`}
+        />
 
         <View style={styles.actions}>
           <Pressable
