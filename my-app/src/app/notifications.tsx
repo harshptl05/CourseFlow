@@ -3,9 +3,11 @@ import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { articleReaderHref } from '@/components/article-card';
 import { StandaloneTabBar } from '@/components/course-flow-tab-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Spacing } from '@/constants/theme';
+import { ARTICLES } from '@/data/articles';
 import {
   type NotificationCategory,
   type NotificationPrefs,
@@ -25,6 +27,7 @@ interface NotificationItem {
   timeAgo: string;
   group: 'Today' | 'Earlier this week';
   unread: boolean;
+  articleIds?: string[];
   action?: { label: string; href: Href };
 }
 
@@ -51,6 +54,11 @@ export const NOTIFICATIONS: NotificationItem[] = [
     timeAgo: '1h ago',
     group: 'Today',
     unread: true,
+    articleIds: [
+      'ajmc-mpn-machine-learning',
+      'etcio-mercedes-software-defined-vehicle',
+      'forbes-cleveland-clinic-analytics',
+    ],
     action: { label: 'Open Home', href: '/' },
   },
   {
@@ -64,6 +72,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     timeAgo: '2h ago',
     group: 'Today',
     unread: true,
+    articleIds: ['ajmc-mpn-machine-learning', 'bioengineer-egfr-random-forest'],
     action: {
       label: 'View CS 4375 readings',
       href: { pathname: '/search', params: { topic: 'Machine Learning' } },
@@ -80,6 +89,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     timeAgo: '4h ago',
     group: 'Today',
     unread: true,
+    articleIds: ['forbes-cleveland-clinic-analytics', 'techxplore-synaps-i-xray'],
     action: {
       label: 'View STAT 3355 readings',
       href: { pathname: '/search', params: { topic: 'Data analysis' } },
@@ -96,6 +106,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     timeAgo: '5h ago',
     group: 'Today',
     unread: true,
+    articleIds: ['tidy-data'],
     action: {
       label: 'View STAT 3355 readings',
       href: { pathname: '/search', params: { topic: 'Data analysis' } },
@@ -112,6 +123,7 @@ export const NOTIFICATIONS: NotificationItem[] = [
     timeAgo: '1d ago',
     group: 'Earlier this week',
     unread: false,
+    articleIds: ['etcio-mercedes-software-defined-vehicle', 'bioengineer-phynetpy-infrastructure'],
     action: { label: 'Open Courses', href: '/courses' },
   },
   {
@@ -292,6 +304,36 @@ export default function NotificationsScreen() {
                         </View>
                       </Pressable>
 
+                      {expanded && item.articleIds?.length ? (
+                        <View style={styles.readings}>
+                          {item.articleIds.map((articleId) => {
+                            const article = ARTICLES.find((entry) => entry.id === articleId);
+                            if (!article) return null;
+                            return (
+                              <Pressable
+                                key={articleId}
+                                style={({ pressed }) => [
+                                  styles.readingRow,
+                                  pressed && styles.cardPressed,
+                                ]}
+                                onPress={() => router.push(articleReaderHref(articleId))}
+                                accessibilityRole="link"
+                                accessibilityLabel={`Read ${article.title}`}
+                                accessibilityHint="Opens the article in the CourseFlow reader">
+                                <Feather name="book-open" size={14} color={Colors.primary} />
+                                <ThemedText
+                                  type="caption"
+                                  style={styles.readingTitle}
+                                  numberOfLines={2}>
+                                  {article.title}
+                                </ThemedText>
+                                <Feather name="chevron-right" size={16} color={Colors.muted} />
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      ) : null}
+
                       {expanded && item.action ? (
                         <Pressable
                           style={({ pressed }) => [
@@ -456,6 +498,26 @@ const styles = StyleSheet.create({
   },
   courseTag: {
     color: Colors.primary,
+  },
+  readings: {
+    gap: Spacing.xs,
+    marginLeft: 32 + Spacing.md,
+  },
+  readingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  readingTitle: {
+    flex: 1,
+    color: Colors.ink,
   },
   actionButton: {
     flexDirection: 'row',

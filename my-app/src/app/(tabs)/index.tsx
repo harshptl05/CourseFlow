@@ -5,10 +5,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ArticleActionButton, ArticleCard } from '@/components/article-card';
 import { CourseCard } from '@/components/course-card';
+import { HelpModal } from '@/components/help-modal';
+import { InfoTooltip, TooltipPoint } from '@/components/info-tooltip';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
 import { ARTICLES, COURSE_TOPICS, getArticlesForCourse, type Article } from '@/data/articles';
 import { useSaved, type Resource } from '@/context/SavedContext';
+import { useCourseFlowDB } from '@/db/store';
 
 function toResource(article: Article): Resource {
   return {
@@ -29,8 +32,15 @@ const PUBLISHER_CHIPS = Array.from(
 export default function HomeScreen() {
   const router = useRouter();
   const { isResourceSaved, saveResource, removeResource, courseCounts } = useSaved();
+  const { quickGuideDismissed, dismissQuickGuide } = useCourseFlowDB();
+  const [helpVisible, setHelpVisible] = useState(false);
   const totalReads = ARTICLES.length;
   const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
+
+  const closeHelp = () => {
+    setHelpVisible(false);
+    dismissQuickGuide();
+  };
 
   const openTopic = (topic: string) => {
     router.push({ pathname: '/search', params: { topic } });
@@ -51,8 +61,43 @@ export default function HomeScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
-      <ThemedText type="display">{'Your feed,\ncurated for the courses you teach.'}</ThemedText>
-      <Pressable
+        <ThemedText type="display">{'Your feed,\ncurated for the courses you teach.'}</ThemedText>
+
+        {!quickGuideDismissed ? (
+          <View style={styles.onboarding}>
+            <View style={styles.onboardingTop}>
+              <View style={styles.onboardingIcon}>
+                <Feather name="compass" size={18} color={Colors.primary} />
+              </View>
+              <View style={styles.digestCopy}>
+                <ThemedText type="label">New to CourseFlow?</ThemedText>
+                <ThemedText type="caption" color="muted">
+                  Take the quick guide to learn how to find readings, save them, and add them to
+                  your courses.
+                </ThemedText>
+              </View>
+              <Pressable
+                onPress={dismissQuickGuide}
+                hitSlop={10}
+                style={({ pressed }) => [styles.dismissBtn, pressed && styles.digestPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss quick guide">
+                <Feather name="x" size={16} color={Colors.muted} />
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => setHelpVisible(true)}
+              style={({ pressed }) => [styles.onboardingBtn, pressed && styles.digestPressed]}
+              accessibilityRole="button">
+              <ThemedText type="label" style={{ color: Colors.white }}>
+                Open quick guide
+              </ThemedText>
+              <Feather name="arrow-right" size={16} color={Colors.white} />
+            </Pressable>
+          </View>
+        ) : null}
+
+        <Pressable
           style={({ pressed }) => [styles.digest, pressed && styles.digestPressed]}
           accessibilityRole="button"
           accessibilityLabel="Search materials or courses"
@@ -70,9 +115,25 @@ export default function HomeScreen() {
         </Pressable>
 
         <View style={styles.sourcesWrap}>
-          <ThemedText type="caption" color="muted">
-            Sources
-          </ThemedText>
+          <View style={styles.labelRow}>
+            <ThemedText type="caption" color="muted">
+              Sources
+            </ThemedText>
+            <InfoTooltip title="Where readings come from" size={14}>
+              <ThemedText type="body" color="muted">
+                Every reading in CourseFlow comes from one of these named publishers.
+              </ThemedText>
+              <TooltipPoint label="Research">
+                A journal article or preprint. arXiv preprints have not been peer reviewed yet.
+              </TooltipPoint>
+              <TooltipPoint label="News">
+                Reporting from a news or trade outlet about recent developments.
+              </TooltipPoint>
+              <ThemedText type="caption" color="muted">
+                Read a resource before adding it to your course materials.
+              </ThemedText>
+            </InfoTooltip>
+          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -115,7 +176,18 @@ export default function HomeScreen() {
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <ThemedText type="label">Latest picks</ThemedText>
+          <View style={styles.labelRow}>
+            <ThemedText type="label">Latest picks</ThemedText>
+            <InfoTooltip title="Save vs. Add to course">
+              <TooltipPoint label="Save">
+                Keeps a reading in your Saved tab, a private shortlist to come back to later.
+              </TooltipPoint>
+              <TooltipPoint label="Add to course">
+                Puts a reading in a course folder, so it shows up under that course in the Courses
+                tab. You can add saved readings to a course from the Saved tab.
+              </TooltipPoint>
+            </InfoTooltip>
+          </View>
           <Pressable
             hitSlop={8}
             accessibilityRole="button"
@@ -184,6 +256,8 @@ export default function HomeScreen() {
           })}
         </View>
       </View>
+
+      <HelpModal visible={helpVisible} onClose={closeHelp} />
     </ScrollView>
   );
 }
@@ -228,6 +302,46 @@ const styles = StyleSheet.create({
   digestCopy: {
     flex: 1,
     gap: 2,
+  },
+  onboarding: {
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: Radius.xl,
+    backgroundColor: Colors.cream,
+  },
+  onboardingTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  onboardingIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+  },
+  dismissBtn: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  onboardingBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
   sourcesWrap: {
     gap: Spacing.xs,

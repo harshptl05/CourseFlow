@@ -1,91 +1,121 @@
 import { Feather } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Layout, Radius, Shadow, Spacing } from '@/constants/theme';
 
-type InfoTooltipProps = {
-  label: string;
-  title: string;
-  description: string;
-  bullets?: string[];
-  accessibilityLabel?: string;
-  icon?: 'info' | 'check-circle';
-};
-
 export function InfoTooltip({
-  label,
   title,
+  children,
+  size = 16,
+  label,
   description,
   bullets,
   accessibilityLabel,
   icon = 'info',
-}: InfoTooltipProps) {
-  const [visible, setVisible] = useState(false);
+}: {
+  title: string;
+  children?: ReactNode;
+  size?: number;
+  label?: string;
+  description?: string;
+  bullets?: string[];
+  accessibilityLabel?: string;
+  icon?: 'info' | 'check-circle';
+}) {
+  const [open, setOpen] = useState(false);
+  const labeled = Boolean(label);
 
   return (
     <>
       <Pressable
-        style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
-        hitSlop={6}
+        onPress={() => setOpen(true)}
+        hitSlop={labeled ? 6 : 12}
+        style={({ pressed }) => [
+          labeled ? styles.labeledTrigger : styles.trigger,
+          pressed && styles.triggerPressed,
+        ]}
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? `More info about ${label}`}
-        onPress={() => setVisible(true)}>
-        <Feather name={icon} size={13} color={Colors.primary} />
-        <ThemedText type="caption" style={styles.triggerText}>
-          {label}
-        </ThemedText>
+        accessibilityLabel={accessibilityLabel ?? `About ${title}`}>
+        <Feather name={icon} size={labeled ? 13 : size} color={Colors.primary} />
+        {labeled ? (
+          <ThemedText type="caption" style={styles.triggerText}>
+            {label}
+          </ThemedText>
+        ) : null}
       </Pressable>
 
       <Modal
-        visible={visible}
+        visible={open}
         transparent
         animationType="fade"
-        onRequestClose={() => setVisible(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setVisible(false)}>
-          <Pressable style={styles.card} onPress={(event) => event.stopPropagation()}>
+        onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.card} onPress={() => {}} accessibilityViewIsModal>
             <View style={styles.header}>
               <View style={styles.titleRow}>
                 <View style={styles.iconBadge}>
                   <Feather name={icon} size={16} color={Colors.primary} />
                 </View>
-                <ThemedText type="title" style={styles.title}>
+                <ThemedText type={labeled ? 'title' : 'label'} style={styles.title}>
                   {title}
                 </ThemedText>
               </View>
-              <TouchableOpacity
-                onPress={() => setVisible(false)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Close info dialog">
-                <Feather name="x" size={18} color={Colors.muted} />
-              </TouchableOpacity>
+              {labeled ? (
+                <TouchableOpacity
+                  onPress={() => setOpen(false)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close info dialog">
+                  <Feather name="x" size={18} color={Colors.muted} />
+                </TouchableOpacity>
+              ) : null}
             </View>
 
-            <ThemedText type="body" color="muted" style={styles.description}>
-              {description}
-            </ThemedText>
-
-            {bullets && bullets.length > 0 ? (
-              <View style={styles.bulletList}>
-                {bullets.map((bullet) => (
-                  <View key={bullet} style={styles.bulletRow}>
-                    <Feather name="check" size={14} color={Colors.primary} style={styles.bulletIcon} />
-                    <ThemedText type="caption" style={styles.bulletText}>
-                      {bullet}
-                    </ThemedText>
-                  </View>
-                ))}
+            {children ? (
+              <View style={styles.body}>
+                {typeof children === 'string' ? (
+                  <ThemedText type="body" color="muted">
+                    {children}
+                  </ThemedText>
+                ) : (
+                  children
+                )}
               </View>
-            ) : null}
+            ) : (
+              <>
+                {description ? (
+                  <ThemedText type="body" color="muted" style={styles.description}>
+                    {description}
+                  </ThemedText>
+                ) : null}
+                {bullets && bullets.length > 0 ? (
+                  <View style={styles.bulletList}>
+                    {bullets.map((bullet) => (
+                      <View key={bullet} style={styles.bulletRow}>
+                        <Feather
+                          name="check"
+                          size={14}
+                          color={Colors.primary}
+                          style={styles.bulletIcon}
+                        />
+                        <ThemedText type="caption" style={styles.bulletText}>
+                          {bullet}
+                        </ThemedText>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            )}
 
             <Pressable
-              style={({ pressed }) => [styles.closeButton, pressed && styles.closeButtonPressed]}
+              onPress={() => setOpen(false)}
+              style={({ pressed }) => [styles.doneBtn, pressed && styles.triggerPressed]}
               accessibilityRole="button"
-              accessibilityLabel="Got it"
-              onPress={() => setVisible(false)}>
-              <ThemedText type="label" style={styles.closeButtonText}>
+              accessibilityLabel="Got it">
+              <ThemedText type="label" style={{ color: Colors.white }}>
                 Got it
               </ThemedText>
             </Pressable>
@@ -96,8 +126,26 @@ export function InfoTooltip({
   );
 }
 
+export function TooltipPoint({ label, children }: { label: string; children: string }) {
+  return (
+    <View style={styles.point}>
+      <ThemedText type="label">{label}</ThemedText>
+      <ThemedText type="body" color="muted">
+        {children}
+      </ThemedText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   trigger: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labeledTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -107,22 +155,23 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.tint,
   },
   triggerPressed: {
-    opacity: 0.72,
+    opacity: 0.6,
   },
   triggerText: {
     color: Colors.primary,
   },
   backdrop: {
     flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
     justifyContent: 'center',
-    padding: Layout.gutter,
-    backgroundColor: 'rgba(32, 33, 42, 0.4)',
+    alignItems: 'center',
+    paddingHorizontal: Layout.gutter,
   },
   card: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.bg,
+    borderRadius: Radius.lg,
     padding: Spacing.lg,
     gap: Spacing.md,
     ...Shadow.raised,
@@ -140,8 +189,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   iconBadge: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     borderRadius: Radius.sm,
     backgroundColor: Colors.tint,
     alignItems: 'center',
@@ -149,8 +198,10 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 16,
+  },
+  body: {
+    gap: Spacing.md,
   },
   description: {
     lineHeight: 21,
@@ -159,7 +210,7 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     padding: Spacing.md,
     borderRadius: Radius.md,
-    backgroundColor: Colors.bg,
+    backgroundColor: Colors.white,
   },
   bulletRow: {
     flexDirection: 'row',
@@ -173,17 +224,14 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colors.ink,
   },
-  closeButton: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radius.md,
+  point: {
+    gap: 2,
+  },
+  doneBtn: {
     backgroundColor: Colors.primary,
-  },
-  closeButtonPressed: {
-    opacity: 0.82,
-  },
-  closeButtonText: {
-    color: Colors.white,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: Spacing.xs,
   },
 });
