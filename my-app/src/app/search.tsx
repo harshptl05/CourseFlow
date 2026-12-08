@@ -362,8 +362,8 @@ const handleBack = () => {
                       )
                     ) : (
                       <ArticleActionButton
-                        label="Add to course"
-                        accessibilityLabel={`Add ${article.title} to a course`}
+                        label="Add to course folder"
+                        accessibilityLabel={`Add ${article.title} to a course folder`}
                         onPress={() => setArticleToAdd(article)}
                       />
                     )}
@@ -627,8 +627,8 @@ const handleBack = () => {
                           />
                         ) : null}
                         <ArticleActionButton
-                          label="Add to course"
-                          accessibilityLabel={`Add ${latest.title} to a course`}
+                          label="Add to course folder"
+                          accessibilityLabel={`Add ${latest.title} to a course folder`}
                           onPress={() => setArticleToAdd(latest)}
                         />
                       </>

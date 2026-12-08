@@ -31,9 +31,15 @@ const PUBLISHER_CHIPS = Array.from(
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { isResourceSaved, saveResource, removeResource, courseCounts } = useSaved();
-  const { quickGuideDismissed, dismissQuickGuide } = useCourseFlowDB();
-  const [helpVisible, setHelpVisible] = useState(false);
+  const {
+    isResourceSaved,
+    saveResource,
+    removeResource,
+    addResourceToCourse,
+    removeArticleFromCourse,
+    courseAssignments,
+    courseCounts,
+  } = useSaved();
   const totalReads = ARTICLES.length;
   const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
 
@@ -53,6 +59,14 @@ export default function HomeScreen() {
     }
 
     await saveResource(toResource(article));
+  };
+
+  const handleAddToCourse = async (article: Article) => {
+    if (!isResourceSaved(article.id)) {
+      await saveResource(toResource(article));
+    }
+
+    addResourceToCourse(article.id, article.courseCode);
   };
 
   return (
@@ -233,6 +247,7 @@ export default function HomeScreen() {
             }
 
             const isSaved = isResourceSaved(latest.id);
+            const assignedCourse = courseAssignments[latest.id];
 
             return (
               <ArticleCard
@@ -240,16 +255,32 @@ export default function HomeScreen() {
                 article={latest}
                 compact
                 actions={
-                  <ArticleActionButton
-                    label={isSaved ? 'Saved' : 'Save'}
-                    status={isSaved}
-                    accessibilityLabel={
-                      isSaved
-                        ? `Remove ${latest.title} from Saved`
-                        : `Save ${latest.title} to Saved`
-                    }
-                    onPress={() => handleToggleSave(latest)}
-                  />
+                  <>
+                    <ArticleActionButton
+                      label={isSaved ? 'Saved' : 'Save'}
+                      status={isSaved}
+                      accessibilityLabel={
+                        isSaved
+                          ? `Remove ${latest.title} from Saved`
+                          : `Save ${latest.title} to Saved`
+                      }
+                      onPress={() => handleToggleSave(latest)}
+                    />
+                    {assignedCourse ? (
+                      <ArticleActionButton
+                        label={`Added to ${assignedCourse}`}
+                        status
+                        accessibilityLabel={`Remove ${latest.title} from ${assignedCourse} folder`}
+                        onPress={() => removeArticleFromCourse(latest.id, assignedCourse)}
+                      />
+                    ) : (
+                      <ArticleActionButton
+                        label={`Add to ${latest.courseCode} folder`}
+                        accessibilityLabel={`Add ${latest.title} to ${latest.courseCode} folder`}
+                        onPress={() => handleAddToCourse(latest)}
+                      />
+                    )}
+                  </>
                 }
               />
             );
