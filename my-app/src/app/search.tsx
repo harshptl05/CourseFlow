@@ -362,8 +362,8 @@ const handleBack = () => {
                       )
                     ) : (
                       <ArticleActionButton
-                        label="Add to course"
-                        accessibilityLabel={`Add ${article.title} to a course`}
+                        label="Add to course folder"
+                        accessibilityLabel={`Add ${article.title} to a course folder`}
                         onPress={() => setArticleToAdd(article)}
                       />
                     )}
@@ -528,6 +528,35 @@ const handleBack = () => {
         <ArticleCard
           key={article.id}
           article={article}
+          actions={
+            <>
+              <ArticleActionButton
+                label={isResourceSaved(article.id) ? 'Saved' : 'Save'}
+                status={isResourceSaved(article.id)}
+                accessibilityLabel={
+                  isResourceSaved(article.id)
+                    ? `Remove ${article.title} from Saved`
+                    : `Save ${article.title} to Saved`
+                }
+                onPress={() => handleToggleSave(article)}
+              />
+              {courseAssignments[article.id] ? (
+                <ArticleActionButton
+                  label={`Added to ${courseAssignments[article.id]}`}
+                  status
+                  accessibilityLabel={`Remove ${article.title} from ${courseAssignments[article.id]} folder`}
+                  onPress={() =>
+                    removeArticleFromCourse(article.id, courseAssignments[article.id])
+                  }
+                />
+              ) : null}
+              <ArticleActionButton
+                label="Add to course folder"
+                accessibilityLabel={`Add ${article.title} to a course folder`}
+                onPress={() => setArticleToAdd(article)}
+              />
+            </>
+          }
         />
       ))}
      </View> 
@@ -627,8 +656,8 @@ const handleBack = () => {
                           />
                         ) : null}
                         <ArticleActionButton
-                          label="Add to course"
-                          accessibilityLabel={`Add ${latest.title} to a course`}
+                          label="Add to course folder"
+                          accessibilityLabel={`Add ${latest.title} to a course folder`}
                           onPress={() => setArticleToAdd(latest)}
                         />
                       </>

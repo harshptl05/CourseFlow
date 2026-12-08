@@ -27,6 +27,7 @@ const DEFAULT_ACCENT: Accent = { fg: Colors.primary, bg: Colors.tint };
 const KIND_ICONS = {
   news: 'file-text',
   research: 'book-open',
+  interview: 'message-circle',
 } as const;
 
 export function splitSource(article: Article) {
@@ -69,23 +70,32 @@ export function ArticleActionButton({
   onPress,
   status = false,
   destructive = false,
+  trailingIcon,
+  accessibilityHint,
+  hitSlop,
 }: {
   label: string;
   accessibilityLabel: string;
   onPress: () => void;
   status?: boolean;
   destructive?: boolean;
+  trailingIcon?: keyof typeof Feather.glyphMap;
+  accessibilityHint?: string;
+  hitSlop?: number;
 }) {
   return (
     <Pressable
       style={({ pressed }) => [
         styles.actionButton,
+        trailingIcon && styles.readButton,
         status && styles.statusButton,
         destructive && styles.destructiveButton,
         pressed && styles.actionButtonPressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      hitSlop={hitSlop}
       onPress={onPress}>
       {status ? <Feather name="check" size={14} color="#237547" /> : null}
       <ThemedText
@@ -97,6 +107,7 @@ export function ArticleActionButton({
         ]}>
         {label}
       </ThemedText>
+      {trailingIcon ? <Feather name={trailingIcon} size={14} color={Colors.primary} /> : null}
     </Pressable>
   );
 }
@@ -151,7 +162,7 @@ export function ArticleCard({
   compact = false,
 }: {
   article: Article;
-  actions?: ReactNode;
+  actions: ReactNode;
   compact?: boolean;
 }) {
   const router = useRouter();
@@ -191,7 +202,10 @@ export function ArticleCard({
         <ArticleThumbnail article={article} accent={accent} compact={compact} />
       </Pressable>
 
-      <ThemedText type="body" color="muted" numberOfLines={compact && !expanded ? 2 : undefined}>
+      <ThemedText
+        type="body"
+        color="muted"
+        numberOfLines={expanded ? undefined : compact ? 2 : 3}>
         {article.summary}
       </ThemedText>
 
@@ -220,20 +234,14 @@ export function ArticleCard({
         />
 
         <View style={styles.actions}>
-          <Pressable
-            style={styles.readPill}
-            accessibilityRole="link"
+          <ArticleActionButton
+            label="Read"
             accessibilityLabel={`Read ${article.title}`}
             accessibilityHint="Opens the article in the CourseFlow reader"
             hitSlop={8}
-            onPress={openReader}>
-            <View style={styles.readAction}>
-              <Feather name="book-open" size={14} color={Colors.primary} />
-              <ThemedText type="label" style={styles.actionText}>
-                Read
-              </ThemedText>
-            </View>
-          </Pressable>
+            onPress={openReader}
+            trailingIcon="book-open"
+          />
           {actions}
         </View>
       </View>
@@ -327,22 +335,9 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: Spacing.md,
-  },
-  readPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.tint,
-  },
-  readAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  actionText: {
-    color: Colors.primary,
+    gap: Spacing.sm,
   },
   actionButton: {
     minHeight: 34,
@@ -353,6 +348,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     borderRadius: Radius.md,
     backgroundColor: '#f0f1ef',
+  },
+  readButton: {
+    backgroundColor: Colors.tint,
   },
   actionButtonText: {
     color: Colors.ink,
