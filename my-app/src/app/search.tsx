@@ -300,8 +300,8 @@ export default function SearchScreen() {
                       )
                     ) : (
                       <ArticleActionButton
-                        label="Add to course"
-                        accessibilityLabel={`Add ${article.title} to a course`}
+                        label="Add to course folder"
+                        accessibilityLabel={`Add ${article.title} to a course folder`}
                         onPress={() => setArticleToAdd(article)}
                       />
                     )}
@@ -507,8 +507,8 @@ export default function SearchScreen() {
                           />
                         ) : null}
                         <ArticleActionButton
-                          label="Add to course"
-                          accessibilityLabel={`Add ${latest.title} to a course`}
+                          label="Add to course folder"
+                          accessibilityLabel={`Add ${latest.title} to a course folder`}
                           onPress={() => setArticleToAdd(latest)}
                         />
                       </>
