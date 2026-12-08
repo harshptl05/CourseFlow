@@ -27,6 +27,7 @@ const DEFAULT_ACCENT: Accent = { fg: Colors.primary, bg: Colors.tint };
 const KIND_ICONS = {
   news: 'file-text',
   research: 'book-open',
+  interview: 'message-circle',
 } as const;
 
 export function splitSource(article: Article) {
@@ -70,6 +71,8 @@ export function ArticleActionButton({
   status = false,
   destructive = false,
   trailingIcon,
+  accessibilityHint,
+  hitSlop,
 }: {
   label: string;
   accessibilityLabel: string;
@@ -77,6 +80,8 @@ export function ArticleActionButton({
   status?: boolean;
   destructive?: boolean;
   trailingIcon?: keyof typeof Feather.glyphMap;
+  accessibilityHint?: string;
+  hitSlop?: number;
 }) {
   return (
     <Pressable
@@ -89,6 +94,8 @@ export function ArticleActionButton({
       ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      hitSlop={hitSlop}
       onPress={onPress}>
       {status ? <Feather name="check" size={14} color="#237547" /> : null}
       <ThemedText
@@ -155,7 +162,7 @@ export function ArticleCard({
   compact = false,
 }: {
   article: Article;
-  actions?: ReactNode;
+  actions: ReactNode;
   compact?: boolean;
 }) {
   const router = useRouter();
@@ -230,22 +237,11 @@ export function ArticleCard({
           <ArticleActionButton
             label="Read"
             accessibilityLabel={`Read ${article.title}`}
-<<<<<<< HEAD
             accessibilityHint="Opens the article in the CourseFlow reader"
             hitSlop={8}
-            onPress={openReader}>
-            <View style={styles.readAction}>
-              <Feather name="book-open" size={14} color={Colors.primary} />
-              <ThemedText type="label" style={styles.actionText}>
-                Read
-              </ThemedText>
-            </View>
-          </Pressable>
-=======
-            onPress={() => openArticle(article)}
-            trailingIcon="external-link"
+            onPress={openReader}
+            trailingIcon="book-open"
           />
->>>>>>> e0bfcc7 (standardizing article cards and buttons)
           {actions}
         </View>
       </View>

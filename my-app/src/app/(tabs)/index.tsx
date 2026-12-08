@@ -40,8 +40,10 @@ export default function HomeScreen() {
     courseAssignments,
     courseCounts,
   } = useSaved();
+  const { quickGuideDismissed, dismissQuickGuide } = useCourseFlowDB();
   const totalReads = ARTICLES.length;
   const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
+  const [helpVisible, setHelpVisible] = useState(false);
 
   const closeHelp = () => {
     setHelpVisible(false);
