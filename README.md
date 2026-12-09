@@ -14,7 +14,8 @@ npx expo start --tunnel
 **CourseFlow** is a mobile application prototype designed to help university professors discover, evaluate, and organize supplemental materials for their courses. Built with **React Native**, **Expo**, and **TypeScript**, the app enables educators to browse news articles, research papers, and interviews, read concise summaries, and categorize relevant resources into course-specific folders.
 
 ---
-
+## APK
+https://expo.dev/accounts/harshptll/projects/my-app/builds/622ed1b4-f594-4a31-8dc4-64d10aba24d2
 ##  Tech Stack
 
 * **Framework:** React Native & Expo
