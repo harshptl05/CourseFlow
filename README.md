@@ -15,7 +15,7 @@ npx expo start --tunnel
 
 ---
 
-## 🛠 Tech Stack
+##  Tech Stack
 
 * **Framework:** React Native & Expo
 * **Language:** TypeScript
@@ -34,7 +34,7 @@ Before running the project, ensure you have the following set up:
 
 ---
 
-## 🚀 Installation & Setup
+##  Installation & Setup
 
 1. **Clone the repository**
    Clone or download the project from GitHub:
@@ -70,7 +70,7 @@ Before running the project, ensure you have the following set up:
 
 ---
 
-## ✨ Key Features
+##  Key Features
 
 * **Smart Search:** Search for articles and courses using course titles, keywords, and relevant topics.
 * **Advanced Filtering & Sorting:** Narrow down or sort content by course, publisher, and resource type (*Research Papers*, *News*, and *Interviews*).
@@ -80,7 +80,7 @@ Before running the project, ensure you have the following set up:
 
 ---
 
-## 🧪 Core User Workflows (Testing Guide)
+##  Core User Workflows (Testing Guide)
 
 Use the following task flows to test and explore the prototype's primary functionality:
 
