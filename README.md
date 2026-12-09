@@ -9,137 +9,105 @@ cd my-app
 npm install
 npx expo start --tunnel
 ```
-
-Scan the QR code with the Camera app (iOS) or Expo Go (Android).
-
-CourseFlow is a mobile app prototype that we created designed to help university professors find, save, and organize new materials for their courses. The application allows professors to go through the available news articles and studies, read brief descriptions of them, and save and categorize resources according to the course they belong to. 
-
-The prototype was built using React Native, Expo, and TypeScript. 
-
-System Requirements 
-
-CourseFlow can be launched on a mobile device using Expo Go. This will allow users to run and test the application directly on their phones. 
-
-Requirements: 
-
-Smartphone (either iOS or Android) 
-
-Computer that is connected to the Internet 
-
-Node.js and npm should be installed in the computer 
-
-Expo Go installed in the smartphone and should be compatible with the Expo SDK used for the project 
-
-CourseFlow project files 
-
-GitHub repository link: https://github.com/harshptl05/CourseFlow 
-
-Authorization Credentials: No authorization is required 
-
-Instructions: 
-
-Clone or download the CourseFlow repository from GitHub. 
-
-Open the repository folder using Visual Studio Code. 
-
-Launch a terminal and navigate into the my-app directory. 
-
-Install the project dependencies using the following command: 
-
-npm install 
-
-Install Expo Go on your smartphone from the App Store or Google Play Store. 
-
-Start the Expo server by running: 
-
-npx expo start --web 
-
-Wait for the QR code to appear in the terminal. 
-
-Connect your smartphone and your computer to the same WiFi network. 
-
-On your smartphone, 
-
-If iPhone – Use the camera app to scan the QR code. 
-
-If Android – Scan the QR code using Expo Go. 
-
- Open the Expo Go app and open your project. Wait for CourseFlow to load. 
-
-Note: If the command “npx expo start --web” fails to run due to PowerShell blocking it on Windows, an alternative would be using the command "npx.cmd expo start --web".  
-
-Application Features  
-
-Features found in the CourseFlow application include: 
-
-Search for articles and courses through course titles, keywords, and relevant topics. 
-
-Sort resources based on courses, publishers, and resource types (Research Papers, News, and Interviews). 
-
-Apply filters from different categories to locate relevant resources. 
-
-Filter Home feed based on courses. 
-
-Locate resources based on the relevancy to the chosen course. 
-
-Save/unsave articles. 
-
-Add resources to courses. 
-
-Manage user settings, which include user preferences, content interests, and notifications. 
-
- 
-
-Main User Tasks 
-
-Task 1 – Search and Save Relevant Resources 
-
-Context: The professor is looking for useful resources to incorporate in future lectures 
-
-Tasks: 
-
-Locate related resources using the search tool. 
-
-Use course, publisher, or resource type filters to narrow down the results. 
-
-Identify the most useful and relevant resources from the search results. 
-
-Save one resource for later. 
-
-Objective: Learn how to use the searching tool and save relevant resources for future lectures 
-
-Task 2 – Add a Resource to a Class Folder and Review Successful Save 
-
-Context: The professor has saved a resource and wants to make sure it was saved in the correct folder 
-
-Tasks: 
-
-Navigate to the saved resources  
-
-Select a resource and add to a relevant course 
-
-Navigate to the selected course 
-
-Make sure that the resource appears in the right course folder. 
-
-Objective: Assess which resource is relevant and make sure it is saved in the class folder 
-
-Task 3 – Customize The Feed and Change Settings Preferences 
-
-Context: The professor wants to personalize the content feed so that it only provides relevant information for one class in addition to receiving daily notifications at a certain time 
-
-Tasks: 
-
-Navigate to the Home screen 
-
-Filter the content by the desired course 
-
-Navigate to settings 
-
-Change daily brief notification preferences 
-
-Enable notifications 
-
-Make sure the preferences are updated 
-
-Objective: Familiarize yourself with the setting and know how to filter information for relevant classes 
+# CourseFlow
+
+**CourseFlow** is a mobile application prototype designed to help university professors discover, evaluate, and organize supplemental materials for their courses. Built with **React Native**, **Expo**, and **TypeScript**, the app enables educators to browse news articles, research papers, and interviews, read concise summaries, and categorize relevant resources into course-specific folders.
+
+---
+
+## 🛠 Tech Stack
+
+* **Framework:** React Native & Expo
+* **Language:** TypeScript
+* **Repository:** [CourseFlow on GitHub](https://github.com/harshptl05/CourseFlow)
+* **Authentication:** None required
+
+---
+
+## 📋 Prerequisites & System Requirements
+
+Before running the project, ensure you have the following set up:
+
+* **Computer:** Connected to the internet with **Node.js** and **npm** installed.
+* **Mobile Device:** An iOS or Android smartphone with the **Expo Go** app installed (compatible with the project's Expo SDK version).
+* **Network:** Both your computer and smartphone must be connected to the **same Wi-Fi network**.
+
+---
+
+## 🚀 Installation & Setup
+
+1. **Clone the repository**
+   Clone or download the project from GitHub:
+   ```bash
+   git clone [https://github.com/harshptl05/CourseFlow.git](https://github.com/harshptl05/CourseFlow.git)
+   ```
+
+2. **Open the project**
+   Open the cloned repository folder in **Visual Studio Code** (or your preferred IDE).
+
+3. **Install dependencies**
+   Open a terminal, navigate into the `my-app` directory, and install the required packages:
+   ```bash
+   cd my-app
+   npm install
+   ```
+
+4. **Start the Expo development server**
+   Run the following command to launch the server:
+   ```bash
+   npx expo start --web
+   ```
+   > **Windows PowerShell Note:** If execution policies block `npx`, run the command using:
+   > ```bash
+   > npx.cmd expo start --web
+   > ```
+
+5. **Launch on your mobile device**
+   * Wait for the QR code to render in your terminal.
+   * **iOS:** Open the built-in **Camera** app and scan the QR code, then tap the prompt to open in Expo Go.
+   * **Android:** Open the **Expo Go** app directly and scan the QR code.
+   * Wait for the CourseFlow bundle to build and load on your device.
+
+---
+
+## ✨ Key Features
+
+* **Smart Search:** Search for articles and courses using course titles, keywords, and relevant topics.
+* **Advanced Filtering & Sorting:** Narrow down or sort content by course, publisher, and resource type (*Research Papers*, *News*, and *Interviews*).
+* **Course-Specific Home Feed:** Filter the main feed to display materials tailored to a specific class based on topic relevance.
+* **Resource Curation:** Bookmark/unsave articles for later review and assign saved items directly into dedicated course folders.
+* **Customizable Preferences:** Manage user profile settings, content interests, and daily brief notification schedules.
+
+---
+
+## 🧪 Core User Workflows (Testing Guide)
+
+Use the following task flows to test and explore the prototype's primary functionality:
+
+### Task 1: Search and Save Relevant Resources
+* **Scenario:** A professor wants to find and bookmark relevant reading materials for upcoming lectures.
+* **Steps:**
+  1. Open the **Search** tool and query a relevant topic or keyword.
+  2. Apply filters (**Course**, **Publisher**, or **Resource Type**) to refine the results.
+  3. Review the descriptions to identify the most useful resource.
+  4. **Save** the resource for later.
+* **Goal:** Verify search, filtering, and bookmarking functionality.
+
+### Task 2: Organize a Resource into a Course Folder
+* **Scenario:** A professor wants to assign a saved resource to a specific class and verify it was filed properly.
+* **Steps:**
+  1. Navigate to the **Saved Resources** view.
+  2. Select a saved resource and assign it to a relevant **Course**.
+  3. Navigate to that **Course** folder.
+  4. Confirm the resource appears inside the selected course folder.
+* **Goal:** Verify resource categorization and folder organization.
+
+### Task 3: Customize the Feed and Notification Settings
+* **Scenario:** A professor wants to filter their feed to a single class and configure daily notification alerts.
+* **Steps:**
+  1. Navigate to the **Home** screen.
+  2. Filter the feed by a specific course.
+  3. Open **Settings**.
+  4. Enable notifications and customize the **Daily Brief** notification preferences.
+  5. Confirm that the updated preferences are saved and reflected.
+* **Goal:** Verify feed personalization and user settings persistence.
