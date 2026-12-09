@@ -11,13 +11,16 @@ import {
   useRouter,
   useSegments,
 } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { SavedProvider } from '@/context/SavedContext';
 import { useCourseFlowDB } from '@/db/store';
+import { syncDailyBriefNotification } from '@/utils/daily-brief-notifications';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -41,7 +44,7 @@ export default function RootLayout() {
     LibreBaskerville_400Regular,
   });
 
-  const { userProfile } = useCourseFlowDB();
+  const { userProfile, dailyBriefEnabled, dailyBriefTime, notificationPrefs } = useCourseFlowDB();
   const segments = useSegments();
   const router = useRouter();
   const navigationState = useRootNavigationState();
@@ -64,6 +67,34 @@ export default function RootLayout() {
       router.replace('/');
     }
   }, [userProfile.isSignedIn, segments, fontsLoaded, fontError, navigationState?.key]);
+
+  useEffect(() => {
+    if (!userProfile.isSignedIn) return;
+
+    syncDailyBriefNotification({
+      enabled: dailyBriefEnabled,
+      time: dailyBriefTime,
+      alertsEnabled: notificationPrefs.dailyBriefAlerts,
+    }).catch(() => {});
+  }, [
+    userProfile.isSignedIn,
+    dailyBriefEnabled,
+    dailyBriefTime,
+    notificationPrefs.dailyBriefAlerts,
+  ]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const route = response.notification.request.content.data?.route;
+      if (route === '/notifications') {
+        router.push('/notifications');
+      }
+    });
+
+    return () => subscription.remove();
+  }, [router]);
 
   if (!fontsLoaded && !fontError) {
     return null;

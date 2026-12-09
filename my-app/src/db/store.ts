@@ -55,10 +55,13 @@ export const DAILY_BRIEF_TIME_SLOTS: readonly string[] = Array.from({ length: 35
 
 const DEFAULT_DAILY_BRIEF_TIME = '7:00 AM';
 
+const BRIEF_TIME_PATTERN = /^(1[0-2]|[1-9]):([0-5]\d)\s*(AM|PM)$/i;
+
 function normalizeBriefTime(time: unknown): string {
-  return typeof time === 'string' && DAILY_BRIEF_TIME_SLOTS.includes(time)
-    ? time
-    : DEFAULT_DAILY_BRIEF_TIME;
+  if (typeof time !== 'string') return DEFAULT_DAILY_BRIEF_TIME;
+  const match = time.trim().match(BRIEF_TIME_PATTERN);
+  if (!match) return DEFAULT_DAILY_BRIEF_TIME;
+  return `${Number.parseInt(match[1], 10)}:${match[2]} ${match[3].toUpperCase()}`;
 }
 
 const DEFAULT_PROF_ACCOUNT: UserProfile = {
