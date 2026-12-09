@@ -25,10 +25,6 @@ function toResource(article: Article): Resource {
   };
 }
 
-const PUBLISHER_CHIPS = Array.from(
-  new Set(ARTICLES.map((article) => article.source.split('·')[0].trim())),
-);
-
 export default function HomeScreen() {
   const router = useRouter();
   const {
@@ -129,40 +125,6 @@ export default function HomeScreen() {
           </View>
           <Feather name="arrow-right" size={16} color={Colors.primary} />
         </Pressable>
-
-        <View style={styles.sourcesWrap}>
-          <View style={styles.labelRow}>
-            <ThemedText type="caption" color="muted">
-              Sources
-            </ThemedText>
-            <InfoTooltip title="Where readings come from" size={14}>
-              <ThemedText type="body" color="muted">
-                Every reading in CourseFlow comes from one of these named publishers.
-              </ThemedText>
-              <TooltipPoint label="Research">
-                A journal article or preprint. arXiv preprints have not been peer reviewed yet.
-              </TooltipPoint>
-              <TooltipPoint label="News">
-                Reporting from a news or trade outlet about recent developments.
-              </TooltipPoint>
-              <ThemedText type="caption" color="muted">
-                Read a resource before adding it to your course materials.
-              </ThemedText>
-            </InfoTooltip>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sourcesRow}>
-            {PUBLISHER_CHIPS.map((publisher) => (
-              <View key={publisher} style={styles.sourceTag}>
-                <ThemedText type="meta" color="muted">
-                  {publisher}
-                </ThemedText>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
       </View>
 
       <View style={styles.section}>
@@ -374,9 +336,6 @@ const styles = StyleSheet.create({
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  sourcesWrap: {
     gap: Spacing.xs,
   },
   sourcesRow: {
