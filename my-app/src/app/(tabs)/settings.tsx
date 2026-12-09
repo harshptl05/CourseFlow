@@ -1333,19 +1333,12 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* --- Courses & Account --- */}
+        {/* --- Account --- */}
         <View style={styles.section}>
           <ThemedText type="caption" color="muted" style={styles.sectionLabel}>
-            COURSES & ACCOUNT
+            ACCOUNT
           </ThemedText>
           <View style={styles.card}>
-            <SettingsRow
-              icon="book-open"
-              label="Go to Courses"
-              description="Opens the Courses tab to add or remove folders"
-              trailingIcon="arrow-up-right"
-              onPress={() => router.push('/courses')}
-            />
             <SettingsRow
               icon="user"
               label="Account"
